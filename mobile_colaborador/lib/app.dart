@@ -1,29 +1,51 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'core/theme.dart';
-import 'data/demo_data.dart';
-import 'features/auth/login_page.dart';
-import 'features/workspace/workspace.dart';
+import 'core/router/app_router.dart';
+import 'features/auth/application/auth_controller.dart';
 
-class CollaboratorApp extends StatefulWidget {
-  const CollaboratorApp({super.key});
+class Pi4MobileApp extends StatefulWidget {
+  const Pi4MobileApp({super.key, required this.controller});
+  final AuthController controller;
+
   @override
-  State<CollaboratorApp> createState() => _CollaboratorAppState();
+  State<Pi4MobileApp> createState() => _Pi4MobileAppState();
 }
 
-class _CollaboratorAppState extends State<CollaboratorApp> {
-  bool loggedIn = false;
-  final works = createDemoWorks();
+class _Pi4MobileAppState extends State<Pi4MobileApp>
+    with WidgetsBindingObserver {
+  late final router = createAppRouter(widget.controller);
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(widget.controller.restore());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.controller.status == AuthStatus.authenticated) {
+      unawaited(widget.controller.restore());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    router.dispose();
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
     debugShowCheckedModeBanner: false,
-    title: 'Atelier · Colaborador',
+    title: 'Laboratório Catarina Domingos',
     theme: atelierTheme(),
-    home: loggedIn
-        ? Workspace(
-            works: works,
-            onLogout: () => setState(() => loggedIn = false),
-          )
-        : LoginPage(onLogin: () => setState(() => loggedIn = true)),
+    routerConfig: router,
   );
 }

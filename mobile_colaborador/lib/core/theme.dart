@@ -2,20 +2,35 @@ import 'package:flutter/material.dart';
 
 const ink = Color(0xff111111);
 const gold = Color(0xffb89b5e);
+const logoGold = Color(0xffc09700);
+const logoHighlight = Color(0xffeac026);
+const accentDark = Color(0xff493b20);
 const ivory = Color(0xfff5f3ee);
 const line = Color(0xffe2ded5);
 const muted = Color(0xff696762);
+const surface = Color(0xffffffff);
+const danger = Color(0xffa9433d);
+
 ThemeData atelierTheme() => ThemeData(
   useMaterial3: true,
   fontFamily: 'Manrope',
   scaffoldBackgroundColor: ivory,
   colorScheme: const ColorScheme.light(
-    primary: gold,
-    onPrimary: ink,
-    secondary: gold,
-    surface: ivory,
+    primary: accentDark,
+    onPrimary: Colors.white,
+    secondary: logoGold,
+    onSecondary: ink,
+    surface: surface,
     onSurface: ink,
-    error: Color(0xffa9433d),
+    error: danger,
+    surfaceContainerLowest: ivory,
+  ),
+  textTheme: const TextTheme(
+    bodyLarge: TextStyle(color: ink, height: 1.45),
+    bodyMedium: TextStyle(color: ink, height: 1.45),
+    bodySmall: TextStyle(color: muted, height: 1.4),
+    titleLarge: TextStyle(color: ink, fontWeight: FontWeight.w800),
+    titleMedium: TextStyle(color: ink, fontWeight: FontWeight.w700),
   ),
   appBarTheme: const AppBarTheme(
     backgroundColor: ink,
@@ -26,21 +41,47 @@ ThemeData atelierTheme() => ThemeData(
   dividerTheme: const DividerThemeData(color: line),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      minimumSize: const Size(48, 52),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     ),
   ),
   outlinedButtonTheme: OutlinedButtonThemeData(
     style: OutlinedButton.styleFrom(
       foregroundColor: ink,
       minimumSize: const Size(48, 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      side: const BorderSide(color: line),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     ),
   ),
-  inputDecorationTheme: const InputDecorationTheme(
+  inputDecorationTheme: InputDecorationTheme(
     filled: true,
-    fillColor: Colors.white,
-    border: OutlineInputBorder(borderSide: BorderSide(color: line)),
+    fillColor: surface,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(9),
+      borderSide: const BorderSide(color: line),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(9),
+      borderSide: const BorderSide(color: line),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(9),
+      borderSide: const BorderSide(color: accentDark, width: 2),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(9),
+      borderSide: const BorderSide(color: danger),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(9),
+      borderSide: const BorderSide(color: danger, width: 2),
+    ),
+    labelStyle: const TextStyle(color: muted),
+    floatingLabelStyle: const TextStyle(color: accentDark),
+    errorStyle: const TextStyle(color: danger, fontWeight: FontWeight.w600),
   ),
 );
 
@@ -54,7 +95,7 @@ class Eyebrow extends StatelessWidget {
       fontFamily: 'IBM Plex Mono',
       fontSize: 10,
       letterSpacing: 1,
-      color: gold,
+      color: accentDark,
       fontWeight: FontWeight.w600,
     ),
   );

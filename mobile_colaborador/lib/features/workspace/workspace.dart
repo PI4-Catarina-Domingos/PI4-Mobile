@@ -8,9 +8,15 @@ import '../production/work_pages.dart';
 enum MobilePage { home, works, detail, execute, notifications, profile }
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.works, required this.onLogout});
+  const Workspace({
+    super.key,
+    required this.works,
+    required this.onLogout,
+    this.displayName = 'Ana Martins',
+  });
   final List<Work> works;
   final VoidCallback onLogout;
+  final String displayName;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
@@ -19,6 +25,12 @@ class _WorkspaceState extends State<Workspace> {
   MobilePage page = MobilePage.home;
   Work? selected;
   final read = <int>{};
+  String get initials => widget.displayName
+      .trim()
+      .split(RegExp(r'\s+'))
+      .take(2)
+      .map((part) => part.isEmpty ? '' : part.substring(0, 1).toUpperCase())
+      .join();
   void open(String id) => setState(() {
     selected = widget.works.firstWhere((w) => w.id == id);
     page = MobilePage.detail;
@@ -65,7 +77,7 @@ class _WorkspaceState extends State<Workspace> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'LDP / COLLAB',
+                'LDP / COLLAB · DEMO',
                 style: TextStyle(
                   fontFamily: 'IBM Plex Mono',
                   fontSize: 9,
@@ -87,8 +99,8 @@ class _WorkspaceState extends State<Workspace> {
               child: CircleAvatar(
                 radius: 16,
                 backgroundColor: const Color(0xfff1ebdf),
-                child: const Text(
-                  'AM',
+                child: Text(
+                  initials,
                   style: TextStyle(fontSize: 11, color: Color(0xff493b20)),
                 ),
               ),
@@ -100,6 +112,7 @@ class _WorkspaceState extends State<Workspace> {
           child: switch (page) {
             MobilePage.home => HomePage(
               works: widget.works,
+              displayName: widget.displayName,
               open: open,
               showWorks: () => go(MobilePage.works),
             ),
@@ -161,21 +174,21 @@ class _WorkspaceState extends State<Workspace> {
             MobilePage.profile => PageBody(
               children: [
                 const SizedBox(height: 22),
-                const Center(
+                Center(
                   child: CircleAvatar(
                     radius: 36,
                     backgroundColor: gold,
-                    child: Text('AM', style: TextStyle(color: ink)),
+                    child: Text(initials, style: const TextStyle(color: ink)),
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Center(
+                Center(
                   child: Text(
-                    'Ana Martins',
+                    widget.displayName,
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                   ),
                 ),
-                const Center(child: Text('Técnica de prótese')),
+                const Center(child: Text('Colaborador autenticado')),
                 const SizedBox(height: 12),
                 const Center(child: StatusBadge('Sessão ativa')),
                 const SizedBox(height: 30),
@@ -271,10 +284,12 @@ class HomePage extends StatelessWidget {
   const HomePage({
     super.key,
     required this.works,
+    required this.displayName,
     required this.open,
     required this.showWorks,
   });
   final List<Work> works;
+  final String displayName;
   final ValueChanged<String> open;
   final VoidCallback showWorks;
   @override
@@ -287,8 +302,8 @@ class HomePage extends StatelessWidget {
       children: [
         const Eyebrow('SEGUNDA · 02 NOV 2026'),
         const SizedBox(height: 8),
-        const Text(
-          'Bom dia, Ana.',
+        Text(
+          'Bom dia, ${displayName.split(' ').first}.',
           style: TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.w800,
@@ -296,7 +311,7 @@ class HomePage extends StatelessWidget {
           ),
         ),
         const Text(
-          'Técnica de prótese · turno ativo',
+          'Conta autenticada · dados demonstrativos',
           style: TextStyle(color: muted, fontSize: 12),
         ),
         const SizedBox(height: 18),

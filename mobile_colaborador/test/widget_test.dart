@@ -1,18 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_colaborador/features/auth/application/auth_controller.dart';
 import 'package:mobile_colaborador/app.dart';
 
+import 'support/fake_auth.dart';
+
 void main() {
-  Future<void> login(WidgetTester tester) async {
-    await tester.pumpWidget(const CollaboratorApp());
-    await tester.scrollUntilVisible(
-      find.text('Entrar →').hitTestable(),
-      180,
-      scrollable: find.byType(Scrollable).first,
+  Future<void> login(
+    WidgetTester tester, {
+    String role = 'COLLABORATOR',
+  }) async {
+    await tester.pumpWidget(
+      Pi4MobileApp(
+        controller: AuthController(
+          gateway: FakeAuthGateway(role: role),
+          store: MemorySessionStore(),
+        ),
+      ),
     );
-    await tester.tap(find.text('Entrar →'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('login-email')),
+      'student@example.test',
+    );
+    await tester.enterText(
+      find.byKey(const Key('login-password')),
+      'test-password',
+    );
+    await tester.ensureVisible(find.byKey(const Key('login-submit')));
+    await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('login validates fields before calling the service', (
+    tester,
+  ) async {
+    final gateway = FakeAuthGateway();
+    final controller = AuthController(
+      gateway: gateway,
+      store: MemorySessionStore(),
+    );
+    await tester.pumpWidget(Pi4MobileApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('login-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Introduza um endereço de email válido.'), findsOneWidget);
+    expect(gateway.lastToken, isNull);
+  });
+
+  testWidgets('clinic identity reaches the clinic home', (tester) async {
+    await login(tester, role: 'CLINIC');
+    expect(find.text('Portal da clínica'), findsOneWidget);
+    expect(find.text('CLINIC'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('administrator identity reaches the admin home', (tester) async {
+    await login(tester, role: 'ADMIN');
+    expect(find.text('Administração'), findsOneWidget);
+    expect(find.text('ADMIN'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('navigation, search, production, history, alerts and logout', (
     tester,
@@ -22,7 +70,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await login(tester);
-    expect(find.text('Bom dia, Ana.'), findsOneWidget);
+    expect(find.text('Bom dia, Conta.'), findsOneWidget);
     await tester.tap(find.text('Trabalhos').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'inexistente');
@@ -145,4 +193,34 @@ void main() {
       tester.view.resetViewInsets();
     },
   );
+
+  testWidgets('closing the login keyboard restores the logo and form', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      Pi4MobileApp(
+        controller: AuthController(
+          gateway: FakeAuthGateway(),
+          store: MemorySessionStore(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('login-password')));
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    final scroll = tester
+        .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+        .controller!;
+    expect(scroll.offset, greaterThan(0));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 0);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -1,4 +1,4 @@
-﻿name: mobile_colaborador
+name: mobile_colaborador
 description: App demonstrativa do colaborador — Laboratório Catarina Domingos.
 publish_to: 'none'
 version: 1.0.0+1
@@ -8,12 +8,20 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  go_router: ^18.1.4
+  http: ^1.6.0
+  flutter_secure_storage: ^11.2.0
+  sqflite: ^2.4.6
+  path: ^1.9.1
+  crypto: ^3.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/Logo_Lab_Catarina_Domingos.png
   fonts:
     - family: Manrope
       fonts:
