@@ -1,19 +1,36 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import 'auth_session.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.onLogin});
-  final VoidCallback onLogin;
+  const LoginPage({super.key, required this.onLogin, required this.demoMode});
+
+  final Future<void> Function(String email, String password) onLogin;
+  final bool demoMode;
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController(text: 'catarina@atelier.pt');
-  final password = TextEditingController(text: 'laboratorio');
+  late final TextEditingController email;
+  late final TextEditingController password;
   bool recovery = false;
+  bool submitting = false;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    email = TextEditingController(
+      text: widget.demoMode ? 'catarina@atelier.pt' : '',
+    );
+    password = TextEditingController(
+      text: widget.demoMode ? 'laboratorio' : '',
+    );
+  }
+
   @override
   void dispose() {
     email.dispose();
@@ -21,7 +38,8 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void submit() {
+  Future<void> submit() async {
+    if (submitting) return;
     if (recovery) {
       setState(
         () => error =
@@ -29,14 +47,23 @@ class _LoginPageState extends State<LoginPage> {
       );
       return;
     }
-    if (!email.text.contains('@') || password.text.isEmpty) {
-      setState(
-        () => error =
-            'Introduza um email válido e a palavra-passe de demonstração.',
-      );
-      return;
+    setState(() {
+      submitting = true;
+      error = null;
+    });
+    try {
+      await widget.onLogin(email.text.trim(), password.text);
+    } on AuthException catch (exception) {
+      if (mounted) setState(() => error = exception.message);
+    } on Object {
+      if (mounted) {
+        setState(
+          () => error = 'Não foi possível iniciar sessão. Tente novamente.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => submitting = false);
     }
-    widget.onLogin();
   }
 
   @override
@@ -70,12 +97,21 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Eyebrow('ACCESS / DEMONSTRATION'),
+                  Eyebrow(
+                    widget.demoMode
+                        ? 'ACCESS / DEMONSTRATION'
+                        : 'ACCESS / PI4 API',
+                  ),
                   const SizedBox(height: 12),
-                  const Text('Colaborador · Aplicação móvel'),
+                  Text(
+                    widget.demoMode
+                        ? 'Colaborador · Aplicação móvel'
+                        : 'Colaborador · Sessão autenticada pela API PI4',
+                  ),
                   const SizedBox(height: 18),
                   TextField(
                     controller: email,
+                    enabled: !submitting,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(labelText: 'Email'),
                     textInputAction: TextInputAction.next,
@@ -85,6 +121,7 @@ class _LoginPageState extends State<LoginPage> {
                     TextField(
                       controller: password,
                       obscureText: true,
+                      enabled: !submitting,
                       decoration: const InputDecoration(
                         labelText: 'Palavra-passe',
                       ),
@@ -98,20 +135,33 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: submit,
-                    child: Text(recovery ? 'Enviar instruções' : 'Entrar →'),
+                    onPressed: submitting ? null : submit,
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(recovery ? 'Enviar instruções' : 'Entrar →'),
                   ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      recovery = !recovery;
-                      error = null;
-                    }),
-                    child: Text(
-                      recovery ? 'Voltar ao login' : 'Recuperar palavra-passe',
+                  if (widget.demoMode)
+                    TextButton(
+                      onPressed: submitting
+                          ? null
+                          : () => setState(() {
+                              recovery = !recovery;
+                              error = null;
+                            }),
+                      child: Text(
+                        recovery
+                            ? 'Voltar ao login'
+                            : 'Recuperar palavra-passe',
+                      ),
                     ),
-                  ),
-                  const Text(
-                    'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.',
+                  Text(
+                    widget.demoMode
+                        ? 'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.'
+                        : 'A sessão API expira ao fim de 30 minutos. O token fica apenas na memória desta aplicação.',
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ],

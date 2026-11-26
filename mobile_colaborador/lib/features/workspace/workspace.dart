@@ -2,15 +2,28 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../data/demo_data.dart';
+import '../auth/auth_session.dart';
+import '../auth/collaborator_profile_page.dart';
 import '../production/work.dart';
 import '../production/work_pages.dart';
 
 enum MobilePage { home, works, detail, execute, notifications, profile }
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.works, required this.onLogout});
+  const Workspace({
+    super.key,
+    required this.works,
+    required this.session,
+    required this.authRepository,
+    required this.onSessionUpdated,
+    required this.onLogout,
+  });
+
   final List<Work> works;
-  final VoidCallback onLogout;
+  final AuthSession session;
+  final AuthRepository authRepository;
+  final ValueChanged<AuthSession> onSessionUpdated;
+  final Future<void> Function() onLogout;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
@@ -87,9 +100,12 @@ class _WorkspaceState extends State<Workspace> {
               child: CircleAvatar(
                 radius: 16,
                 backgroundColor: const Color(0xfff1ebdf),
-                child: const Text(
-                  'AM',
-                  style: TextStyle(fontSize: 11, color: Color(0xff493b20)),
+                child: Text(
+                  widget.session.user.initials,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xff493b20),
+                  ),
                 ),
               ),
             ),
@@ -97,105 +113,96 @@ class _WorkspaceState extends State<Workspace> {
         ),
         body: SafeArea(
           bottom: false,
-          child: switch (page) {
-            MobilePage.home => HomePage(
-              works: widget.works,
-              open: open,
-              showWorks: () => go(MobilePage.works),
-            ),
-            MobilePage.works => WorksPage(works: widget.works, open: open),
-            MobilePage.detail => WorkDetailPage(
-              work: selected!,
-              execute: () => go(MobilePage.execute),
-            ),
-            MobilePage.execute => ExecutionPage(
-              work: selected!,
-              onChanged: () => setState(() {}),
-            ),
-            MobilePage.notifications => PageBody(
-              children: [
-                const Eyebrow('ATUALIZAÇÕES'),
-                const Text(
-                  'Notificações',
-                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => read.addAll([0, 1, 2])),
-                  child: const Text('Marcar todas como lidas'),
-                ),
-                ...demoNotifications.asMap().entries.map(
-                  (e) => Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border(
-                        left: BorderSide(
-                          width: 3,
-                          color: read.contains(e.key) ? line : gold,
+          child: Column(
+            children: [
+              if (!widget.session.isDemo && page != MobilePage.profile)
+                const _DemoDataNotice(),
+              Expanded(
+                child: switch (page) {
+                  MobilePage.home => HomePage(
+                    works: widget.works,
+                    displayName: widget.session.user.displayName,
+                    isDemo: widget.session.isDemo,
+                    open: open,
+                    showWorks: () => go(MobilePage.works),
+                  ),
+                  MobilePage.works => WorksPage(
+                    works: widget.works,
+                    open: open,
+                  ),
+                  MobilePage.detail => WorkDetailPage(
+                    work: selected!,
+                    execute: () => go(MobilePage.execute),
+                  ),
+                  MobilePage.execute => ExecutionPage(
+                    work: selected!,
+                    onChanged: () => setState(() {}),
+                  ),
+                  MobilePage.notifications => PageBody(
+                    children: [
+                      const Eyebrow('ATUALIZAÇÕES'),
+                      const Text(
+                        'Notificações',
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                    child: SurfaceTile(
-                      contentPadding: const EdgeInsets.all(12),
-                      leading: const Icon(
-                        Icons.notifications_none,
-                        color: gold,
+                      TextButton(
+                        onPressed: () => setState(() => read.addAll([0, 1, 2])),
+                        child: const Text('Marcar todas como lidas'),
                       ),
-                      title: Text(
-                        e.value.title,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ...demoNotifications.asMap().entries.map(
+                        (e) => Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border(
+                              left: BorderSide(
+                                width: 3,
+                                color: read.contains(e.key) ? line : gold,
+                              ),
+                            ),
+                          ),
+                          child: SurfaceTile(
+                            contentPadding: const EdgeInsets.all(12),
+                            leading: const Icon(
+                              Icons.notifications_none,
+                              color: gold,
+                            ),
+                            title: Text(
+                              e.value.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text('${e.value.text}\n${e.value.time}'),
+                            trailing: read.contains(e.key)
+                                ? null
+                                : const Icon(
+                                    Icons.circle,
+                                    size: 7,
+                                    color: gold,
+                                  ),
+                            onTap: () {
+                              read.add(e.key);
+                              open(e.value.workId);
+                            },
+                          ),
+                        ),
                       ),
-                      subtitle: Text('${e.value.text}\n${e.value.time}'),
-                      trailing: read.contains(e.key)
-                          ? null
-                          : const Icon(Icons.circle, size: 7, color: gold),
-                      onTap: () {
-                        read.add(e.key);
-                        open(e.value.workId);
-                      },
-                    ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            MobilePage.profile => PageBody(
-              children: [
-                const SizedBox(height: 22),
-                const Center(
-                  child: CircleAvatar(
-                    radius: 36,
-                    backgroundColor: gold,
-                    child: Text('AM', style: TextStyle(color: ink)),
+                  MobilePage.profile => CollaboratorProfilePage(
+                    session: widget.session,
+                    authRepository: widget.authRepository,
+                    onSessionUpdated: widget.onSessionUpdated,
+                    onLogout: widget.onLogout,
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Center(
-                  child: Text(
-                    'Ana Martins',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                const Center(child: Text('Técnica de prótese')),
-                const SizedBox(height: 12),
-                const Center(child: StatusBadge('Sessão ativa')),
-                const SizedBox(height: 30),
-                const Panel(
-                  title: 'Perfil de colaborador',
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Este perfil não permite gerir clínicas, utilizadores, permissões ou configurações globais.',
-                    ),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: widget.onLogout,
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Terminar sessão'),
-                ),
-              ],
-            ),
-          },
+                },
+              ),
+            ],
+          ),
         ),
         bottomNavigationBar: SafeArea(
           top: false,
@@ -267,14 +274,53 @@ class _WorkspaceState extends State<Workspace> {
   }
 }
 
+class _DemoDataNotice extends StatelessWidget {
+  const _DemoDataNotice();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.fromLTRB(15, 10, 15, 0),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: const Color(0xfff1ebdf),
+      border: Border.all(color: line),
+    ),
+    child: const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.info_outline, color: gold, size: 18),
+        SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Eyebrow('DADOS DE DEMONSTRAÇÃO'),
+              SizedBox(height: 3),
+              Text(
+                'Trabalhos, indicadores e alertas ainda não vêm da API PI4.',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class HomePage extends StatelessWidget {
   const HomePage({
     super.key,
     required this.works,
+    required this.displayName,
+    required this.isDemo,
     required this.open,
     required this.showWorks,
   });
+
   final List<Work> works;
+  final String displayName;
+  final bool isDemo;
   final ValueChanged<String> open;
   final VoidCallback showWorks;
   @override
@@ -287,17 +333,17 @@ class HomePage extends StatelessWidget {
       children: [
         const Eyebrow('SEGUNDA · 02 NOV 2026'),
         const SizedBox(height: 8),
-        const Text(
-          'Bom dia, Ana.',
-          style: TextStyle(
+        Text(
+          'Bom dia, ${displayName.trim().split(RegExp(r'\s+')).first}.',
+          style: const TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.w800,
             letterSpacing: -1.5,
           ),
         ),
-        const Text(
-          'Técnica de prótese · turno ativo',
-          style: TextStyle(color: muted, fontSize: 12),
+        Text(
+          isDemo ? 'Técnica de prótese · turno ativo' : 'Perfil de colaborador',
+          style: const TextStyle(color: muted, fontSize: 12),
         ),
         const SizedBox(height: 18),
         Container(
