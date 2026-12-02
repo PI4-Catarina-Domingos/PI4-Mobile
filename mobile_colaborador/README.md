@@ -1,4 +1,4 @@
-﻿# Atelier · App do Colaborador
+# Atelier · App do Colaborador
 
 Primeira versão Flutter/Android do protótipo móvel existente em `../src/App.tsx`.
 
@@ -26,3 +26,17 @@ Sem `PI4_API_BASE_URL`, a aplicação permanece em demonstração local. A integ
 Na sessão API, os ecrãs de trabalhos, indicadores e alertas continuam a usar dados de demonstração e são identificados como tal. A API atual ainda não disponibiliza consultas de etapas/tarefas para `COLLABORATOR`, comandos de conclusão, nem cadastro/endpoints de médicos. Esses fluxos não são apresentados como dados reais.
 
 Consulte [o relatório do Sprint 01](docs/SPRINT_01.md) para análise, mapeamento React → Flutter, decisões, limitações, testes e próximos passos.
+
+## Identidade visual Atelier
+
+O pacote `assets/brand/` contém as assinaturas SVG/PNG para fundos claros/escuros e monocromáticos, o símbolo, o manual e as regras de uso. Os PNG do Android estão em `android/app/src/main/res/mipmap-*`; o splash do Android usa `android/app/src/main/res/drawable/launch_image.png`. As cores e fontes seguem o protótipo atual. Confirmar o nome comercial com o laboratório antes de uma publicação institucional.
+
+## Protótipo separado da Clínica
+
+Existe uma entrada isolada para explorar os fluxos de médicos e pacientes sem alterar a aplicação do Colaborador:
+
+```powershell
+flutter run -t lib/clinic_prototype_main.dart
+```
+
+O protótipo inclui pesquisa, filtros de pacientes, fichas, formulário mínimo e odontograma interativo. Os registos são exemplos, os dados criados só ficam em memória e não existe ligação à API. Os campos do formulário, os dados das fichas e as regras clínicas têm de ser validados com a equipa antes de qualquer utilização real.
