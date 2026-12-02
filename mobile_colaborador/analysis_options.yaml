@@ -5,3 +5,6 @@ analyzer:
     - android/**
     # Existing, independent starter project; preserved without changes.
     - mobile_colaborador/**
+    # Reference prototype sources are not part of the runnable collaborator app.
+    - Recursos_ADM/**
+    - recursos_ficha9/**

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'core/theme.dart';
@@ -5,16 +7,20 @@ import 'data/demo_data.dart';
 import 'features/auth/api_auth_repository.dart';
 import 'features/auth/auth_session.dart';
 import 'features/auth/login_page.dart';
+import 'features/production/work.dart';
+import 'features/production/production_repository.dart';
 import 'features/workspace/workspace.dart';
 
 class CollaboratorApp extends StatefulWidget {
   const CollaboratorApp({
     super.key,
     this.authRepository,
+    this.productionRepository,
     this.apiBaseUrl = const String.fromEnvironment('PI4_API_BASE_URL'),
   });
 
   final AuthRepository? authRepository;
+  final ProductionRepository? productionRepository;
   final String apiBaseUrl;
 
   @override
@@ -25,7 +31,11 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
   late final AuthRepository _authRepository;
   late final bool _ownsRepository;
   AuthSession? _session;
-  final works = createDemoWorks();
+  Timer? _expiryTimer;
+  String? _sessionNotice;
+  int _sessionGeneration = 0;
+  late final ProductionRepository? _productionRepository;
+  List<Work> works = const [];
 
   @override
   void initState() {
@@ -34,8 +44,14 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
     _ownsRepository = injected == null;
     if (injected != null) {
       _authRepository = injected;
+      if (injected.isDemo) works = createDemoWorks();
     } else if (widget.apiBaseUrl.trim().isEmpty) {
-      _authRepository = DemoAuthRepository();
+      _authRepository = const UnavailableAuthRepository(
+        AuthException(
+          'A API PI4 não está configurada. Defina PI4_API_BASE_URL para iniciar sessão.',
+          code: 'API_NOT_CONFIGURED',
+        ),
+      );
     } else {
       try {
         _authRepository = ApiAuthRepository(baseUrl: widget.apiBaseUrl);
@@ -48,6 +64,12 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
         );
       }
     }
+    final auth = _authRepository;
+    _productionRepository =
+        widget.productionRepository ??
+        (auth is ApiAuthRepository
+            ? ApiProductionRepository(auth.apiClient)
+            : null);
   }
 
   Future<void> _login(String email, String password) async {
@@ -64,18 +86,52 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
       );
     }
     if (!mounted) return;
+    final remaining = nextSession.expiresAt?.difference(DateTime.now());
+    if (remaining != null && remaining <= Duration.zero) {
+      throw const AuthException(
+        'A sessão expirou. Inicie sessão novamente.',
+        code: 'UNAUTHENTICATED',
+      );
+    }
+    setState(() {
+      _session = nextSession;
+      _sessionNotice = null;
+      _sessionGeneration++;
+    });
+    if (!nextSession.isDemo && remaining != null) {
+      final generation = _sessionGeneration;
+      _expiryTimer = Timer(remaining, () => _expireSession(generation));
+    }
+  }
+
+  void _updateSession(AuthSession nextSession, int generation) {
+    if (!mounted || _session == null || _sessionGeneration != generation) {
+      return;
+    }
     setState(() => _session = nextSession);
   }
 
-  void _updateSession(AuthSession nextSession) {
-    if (!mounted || _session == null) return;
-    setState(() => _session = nextSession);
+  void _expireSession(int generation, [String? notice]) {
+    if (!mounted || _session == null || generation != _sessionGeneration) {
+      return;
+    }
+    _expiryTimer?.cancel();
+    setState(() {
+      _session = null;
+      _sessionNotice =
+          notice ??
+          'A sessão expirou ou foi revogada. Inicie sessão novamente.';
+    });
   }
 
   Future<void> _logout() async {
     final current = _session;
     if (current == null) return;
-    setState(() => _session = null);
+    _expiryTimer?.cancel();
+    setState(() {
+      _session = null;
+      _sessionNotice = null;
+    });
     try {
       await _authRepository.logout(current);
     } on Object {
@@ -85,23 +141,35 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
 
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     if (_ownsRepository) _authRepository.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'Atelier · Colaborador',
-    theme: atelierTheme(),
-    home: _session != null
-        ? Workspace(
-            works: works,
-            session: _session!,
-            authRepository: _authRepository,
-            onSessionUpdated: _updateSession,
-            onLogout: _logout,
-          )
-        : LoginPage(onLogin: _login, demoMode: _authRepository.isDemo),
-  );
+  Widget build(BuildContext context) {
+    final generation = _sessionGeneration;
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Atelier · Colaborador',
+      theme: atelierTheme(),
+      home: _session != null
+          ? Workspace(
+              key: ValueKey(generation),
+              works: works,
+              session: _session!,
+              authRepository: _authRepository,
+              productionRepository: _productionRepository,
+              onSessionUpdated: (session) =>
+                  _updateSession(session, generation),
+              onSessionRejected: (notice) => _expireSession(generation, notice),
+              onLogout: _logout,
+            )
+          : LoginPage(
+              onLogin: _login,
+              demoMode: _authRepository.isDemo,
+              sessionNotice: _sessionNotice,
+            ),
+    );
+  }
 }

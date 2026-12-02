@@ -4,8 +4,10 @@ import '../../core/theme.dart';
 import '../../data/demo_data.dart';
 import '../auth/auth_session.dart';
 import '../auth/collaborator_profile_page.dart';
+import '../production/production_repository.dart';
 import '../production/work.dart';
 import '../production/work_pages.dart';
+import 'api_workspace.dart';
 
 enum MobilePage { home, works, detail, execute, notifications, profile }
 
@@ -17,6 +19,8 @@ class Workspace extends StatefulWidget {
     required this.authRepository,
     required this.onSessionUpdated,
     required this.onLogout,
+    this.productionRepository,
+    this.onSessionRejected,
   });
 
   final List<Work> works;
@@ -24,6 +28,8 @@ class Workspace extends StatefulWidget {
   final AuthRepository authRepository;
   final ValueChanged<AuthSession> onSessionUpdated;
   final Future<void> Function() onLogout;
+  final ProductionRepository? productionRepository;
+  final ValueChanged<String>? onSessionRejected;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
@@ -46,6 +52,16 @@ class _WorkspaceState extends State<Workspace> {
   );
   @override
   Widget build(BuildContext context) {
+    if (!widget.session.isDemo) {
+      return ApiWorkspace(
+        session: widget.session,
+        authRepository: widget.authRepository,
+        productionRepository: widget.productionRepository,
+        onSessionUpdated: widget.onSessionUpdated,
+        onSessionRejected: widget.onSessionRejected ?? (_) => widget.onLogout(),
+        onLogout: widget.onLogout,
+      );
+    }
     final index = switch (page) {
       MobilePage.home => 0,
       MobilePage.notifications => 2,

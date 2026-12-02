@@ -1,5 +1,5 @@
 name: mobile_colaborador
-description: App demonstrativa do colaborador — Laboratório Catarina Domingos.
+description: Aplicação do colaborador — Laboratório Catarina Domingos.
 publish_to: 'none'
 version: 1.0.0+1
 environment:
@@ -15,6 +15,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/laboratory_logo.png
   fonts:
     - family: Manrope
       fonts:
