@@ -213,6 +213,12 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
                     title: const Text('Identificador da conta'),
                     subtitle: SelectableText(_identity.id),
                   ),
+                  if (_identity.email.isNotEmpty)
+                    SurfaceTile(
+                      leading: const Icon(Icons.email_outlined, color: gold),
+                      title: const Text('Email'),
+                      subtitle: SelectableText(_identity.email),
+                    ),
                   if (_identity.clinicId != null)
                     SurfaceTile(
                       leading: const Icon(Icons.local_hospital_outlined),

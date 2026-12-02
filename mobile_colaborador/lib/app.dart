@@ -5,6 +5,7 @@ import 'data/demo_data.dart';
 import 'features/auth/api_auth_repository.dart';
 import 'features/auth/auth_session.dart';
 import 'features/auth/login_page.dart';
+import 'features/production/work.dart';
 import 'features/workspace/workspace.dart';
 
 class CollaboratorApp extends StatefulWidget {
@@ -25,7 +26,7 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
   late final AuthRepository _authRepository;
   late final bool _ownsRepository;
   AuthSession? _session;
-  final works = createDemoWorks();
+  List<Work> works = const [];
 
   @override
   void initState() {
@@ -34,8 +35,14 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
     _ownsRepository = injected == null;
     if (injected != null) {
       _authRepository = injected;
+      if (injected.isDemo) works = createDemoWorks();
     } else if (widget.apiBaseUrl.trim().isEmpty) {
-      _authRepository = DemoAuthRepository();
+      _authRepository = const UnavailableAuthRepository(
+        AuthException(
+          'A API PI4 não está configurada. Defina PI4_API_BASE_URL para iniciar sessão.',
+          code: 'API_NOT_CONFIGURED',
+        ),
+      );
     } else {
       try {
         _authRepository = ApiAuthRepository(baseUrl: widget.apiBaseUrl);

@@ -12,6 +12,7 @@ Map<String, Object?> apiUser({
   String role = 'COLLABORATOR',
 }) => {
   'id': 'a9b7b4ba-27c8-4ec1-9e4f-03e424ed3e75',
+  'email': 'marta@example.test',
   'displayName': displayName,
   'role': role,
   'clinicId': null,
@@ -22,7 +23,7 @@ http.Response jsonResponse(Map<String, Object?> body, int statusCode) =>
     http.Response(jsonEncode(body), statusCode);
 
 void main() {
-  testWidgets('uses API identity in profile and labels local work as demo', (
+  testWidgets('uses API identity and does not present local production data', (
     tester,
   ) async {
     final client = MockClient((request) async {
@@ -53,12 +54,19 @@ void main() {
     await tester.tap(find.byType(FilledButton).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Bom dia, Marta.'), findsOneWidget);
-    expect(find.text('DADOS DE DEMONSTRAÇÃO'), findsOneWidget);
-    await tester.tap(find.text('Perfil').last);
+    expect(find.text('Olá, Marta.'), findsOneWidget);
+    expect(find.text('FUNCIONALIDADE NÃO INTEGRADA'), findsOneWidget);
+    expect(find.text('Aparelho Ortodôntico'), findsNothing);
+    await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('Marta Costa Silva'), findsOneWidget);
     expect(find.text('Identificador da conta'), findsOneWidget);
+    expect(find.text('marta@example.test'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Criar trabalhos'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Criar trabalhos'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -82,7 +90,7 @@ void main() {
         return http.Response('', 204);
       });
       final repository = ApiAuthRepository(
-      baseUrl: 'https://localhost/api/v1',
+        baseUrl: 'https://localhost/api/v1',
         client: client,
       );
 

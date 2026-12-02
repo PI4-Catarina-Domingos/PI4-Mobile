@@ -46,6 +46,14 @@ class _WorkspaceState extends State<Workspace> {
   );
   @override
   Widget build(BuildContext context) {
+    if (!widget.session.isDemo) {
+      return _ApiWorkspace(
+        session: widget.session,
+        authRepository: widget.authRepository,
+        onSessionUpdated: widget.onSessionUpdated,
+        onLogout: widget.onLogout,
+      );
+    }
     final index = switch (page) {
       MobilePage.home => 0,
       MobilePage.notifications => 2,
@@ -272,6 +280,162 @@ class _WorkspaceState extends State<Workspace> {
       ),
     );
   }
+}
+
+class _ApiWorkspace extends StatefulWidget {
+  const _ApiWorkspace({
+    required this.session,
+    required this.authRepository,
+    required this.onSessionUpdated,
+    required this.onLogout,
+  });
+
+  final AuthSession session;
+  final AuthRepository authRepository;
+  final ValueChanged<AuthSession> onSessionUpdated;
+  final Future<void> Function() onLogout;
+
+  @override
+  State<_ApiWorkspace> createState() => _ApiWorkspaceState();
+}
+
+class _ApiWorkspaceState extends State<_ApiWorkspace> {
+  var index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['Início', 'Trabalhos', 'Alertas', 'Perfil'];
+    const icons = [
+      Icons.grid_view,
+      Icons.science_outlined,
+      Icons.notifications_none,
+      Icons.person_outline,
+    ];
+    final body = index == 3
+        ? CollaboratorProfilePage(
+            session: widget.session,
+            authRepository: widget.authRepository,
+            onSessionUpdated: widget.onSessionUpdated,
+            onLogout: widget.onLogout,
+          )
+        : _NotIntegratedPage(
+            section: labels[index],
+            displayName: widget.session.user.displayName,
+            home: index == 0,
+          );
+    return Scaffold(
+      appBar: AppBar(
+        leading: const Center(child: ToothIcon()),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'LDP / COLLAB',
+              style: TextStyle(
+                fontFamily: 'IBM Plex Mono',
+                fontSize: 9,
+                color: gold,
+              ),
+            ),
+            Text(
+              labels[index],
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: const Color(0xfff1ebdf),
+              child: Text(
+                widget.session.user.initials,
+                style: const TextStyle(fontSize: 11, color: Color(0xff493b20)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(bottom: false, child: body),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: (next) => setState(() => index = next),
+          destinations: [
+            for (var item = 0; item < labels.length; item++)
+              NavigationDestination(
+                icon: Icon(icons[item]),
+                label: labels[item],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotIntegratedPage extends StatelessWidget {
+  const _NotIntegratedPage({
+    required this.section,
+    required this.displayName,
+    required this.home,
+  });
+
+  final String section;
+  final String displayName;
+  final bool home;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(18),
+    children: [
+      const Eyebrow('SESSÃO AUTENTICADA'),
+      const SizedBox(height: 8),
+      Text(
+        home
+            ? 'Olá, ${displayName.trim().split(RegExp(r'\s+')).first}.'
+            : section,
+        style: const TextStyle(
+          fontSize: 32,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.2,
+        ),
+      ),
+      const SizedBox(height: 5),
+      const Text(
+        'Identidade e sessão obtidas através da API Django.',
+        style: TextStyle(color: muted, fontSize: 12),
+      ),
+      const SizedBox(height: 22),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: line),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.integration_instructions_outlined, color: gold),
+            SizedBox(height: 14),
+            Eyebrow('FUNCIONALIDADE NÃO INTEGRADA'),
+            SizedBox(height: 8),
+            Text(
+              'Esta secção ainda não está ligada à API.',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Sem registos. Os trabalhos, indicadores, alertas e ações de produção só serão apresentados após uma consulta real ao backend.',
+              style: TextStyle(color: muted, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _DemoDataNotice extends StatelessWidget {

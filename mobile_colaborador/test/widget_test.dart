@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_colaborador/app.dart';
+import 'package:mobile_colaborador/features/auth/auth_session.dart';
 
 void main() {
   Future<void> login(WidgetTester tester) async {
-    await tester.pumpWidget(const CollaboratorApp());
+    await tester.pumpWidget(
+      CollaboratorApp(authRepository: DemoAuthRepository()),
+    );
     await tester.scrollUntilVisible(
       find.text('Entrar →').hitTestable(),
       180,

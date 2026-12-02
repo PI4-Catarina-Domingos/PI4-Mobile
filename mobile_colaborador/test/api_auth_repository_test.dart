@@ -13,6 +13,7 @@ Map<String, Object?> identity({
   bool canCreateWorks = true,
 }) => {
   'id': 'a9b7b4ba-27c8-4ec1-9e4f-03e424ed3e75',
+  'email': 'collaborator@example.test',
   'displayName': displayName,
   'role': role,
   'clinicId': null,

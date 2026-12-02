@@ -21,6 +21,7 @@ enum AccountRole {
 class AuthIdentity {
   const AuthIdentity({
     required this.id,
+    this.email = '',
     required this.displayName,
     required this.role,
     required this.clinicId,
@@ -29,6 +30,7 @@ class AuthIdentity {
   });
 
   final String id;
+  final String email;
   final String displayName;
   final AccountRole role;
   final String? clinicId;
@@ -54,6 +56,7 @@ class AuthIdentity {
       (key, value) => MapEntry(key.toString(), value),
     );
     final id = user['id'];
+    final email = user['email'];
     final displayName = user['displayName'];
     final role = user['role'];
     final clinicId = user['clinicId'];
@@ -62,6 +65,8 @@ class AuthIdentity {
 
     if (id is! String ||
         id.isEmpty ||
+        email is! String ||
+        !email.contains('@') ||
         displayName is! String ||
         displayName.trim().isEmpty ||
         role is! String ||
@@ -76,6 +81,7 @@ class AuthIdentity {
 
     return AuthIdentity(
       id: id,
+      email: email,
       displayName: displayName.trim(),
       role: AccountRole.parse(role),
       clinicId: clinicId as String?,
@@ -98,6 +104,7 @@ class AuthIdentity {
   bool operator ==(Object other) =>
       other is AuthIdentity &&
       other.id == id &&
+      other.email == email &&
       other.displayName == displayName &&
       other.role == role &&
       other.clinicId == clinicId &&
@@ -107,6 +114,7 @@ class AuthIdentity {
   @override
   int get hashCode => Object.hash(
     id,
+    email,
     displayName,
     role,
     clinicId,
