@@ -12,6 +12,7 @@ class CollaboratorProfilePage extends StatefulWidget {
     required this.authRepository,
     required this.onSessionUpdated,
     required this.onLogout,
+    this.onSessionRejected,
   });
 
   static const refreshInterval = Duration(minutes: 2);
@@ -20,6 +21,7 @@ class CollaboratorProfilePage extends StatefulWidget {
   final AuthRepository authRepository;
   final ValueChanged<AuthSession> onSessionUpdated;
   final Future<void> Function() onLogout;
+  final ValueChanged<String>? onSessionRejected;
 
   @override
   State<CollaboratorProfilePage> createState() =>
@@ -94,14 +96,15 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
         widget.session,
       );
       if (!mounted) return;
-      if (refreshed.role != AccountRole.collaborator) {
+      if (refreshed.role != AccountRole.collaborator ||
+          refreshed.id != widget.session.user.id) {
         setState(() {
           _refreshError = const AuthException(
             'O perfil desta conta foi alterado. A sessão será terminada.',
             code: 'ROLE_CHANGED',
           );
         });
-        unawaited(widget.onLogout());
+        _rejectSession(_refreshError!.message);
         return;
       }
 
@@ -117,8 +120,8 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
     } on AuthException catch (error) {
       if (!mounted) return;
       setState(() => _refreshError = error);
-      if (error.code == 'UNAUTHENTICATED') {
-        unawaited(widget.onLogout());
+      if (error.code == 'UNAUTHENTICATED' || error.code == 'FORBIDDEN') {
+        _rejectSession(error.message);
       }
     } on Object {
       if (!mounted) return;
@@ -130,6 +133,15 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
       });
     } finally {
       if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
+  void _rejectSession(String message) {
+    final rejected = widget.onSessionRejected;
+    if (rejected == null) {
+      unawaited(widget.onLogout());
+    } else {
+      rejected(message);
     }
   }
 

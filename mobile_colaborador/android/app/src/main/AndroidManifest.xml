@@ -3,7 +3,7 @@
     <application
         android:label="Atelier · Colaborador"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/pi4_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"

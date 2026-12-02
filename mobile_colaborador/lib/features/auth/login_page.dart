@@ -4,10 +4,16 @@ import '../../core/theme.dart';
 import 'auth_session.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.onLogin, required this.demoMode});
+  const LoginPage({
+    super.key,
+    required this.onLogin,
+    required this.demoMode,
+    this.sessionNotice,
+  });
 
   final Future<void> Function(String email, String password) onLogin;
   final bool demoMode;
+  final String? sessionNotice;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -23,6 +29,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
+    error = widget.sessionNotice;
     email = TextEditingController(
       text: widget.demoMode ? 'catarina@atelier.pt' : '',
     );
@@ -51,8 +58,10 @@ class _LoginPageState extends State<LoginPage> {
       submitting = true;
       error = null;
     });
+    final submittedPassword = password.text;
+    if (!widget.demoMode) password.clear();
     try {
-      await widget.onLogin(email.text.trim(), password.text);
+      await widget.onLogin(email.text.trim(), submittedPassword);
     } on AuthException catch (exception) {
       if (mounted) setState(() => error = exception.message);
     } on Object {
@@ -75,21 +84,17 @@ class _LoginPageState extends State<LoginPage> {
     body: SafeArea(
       child: PageBody(
         children: [
-          const Eyebrow('CATARINA DOMINGOS · LABORATÓRIO'),
-          const SizedBox(height: 18),
-          const Text(
-            'Prótese\ndentária.',
-            style: TextStyle(
-              fontSize: 44,
-              fontWeight: FontWeight.w800,
-              height: 1,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Image.asset(
+              'assets/brand/laboratory_logo.png',
+              width: 116,
+              height: 90,
+              fit: BoxFit.contain,
+              semanticLabel: 'Laboratório Catarina Domingos',
             ),
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Precisão digital e mestria manual, coordenadas num único sistema de produção.',
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 18),
           Panel(
             title: recovery ? 'Recuperar' : 'Entrar',
             child: Padding(
@@ -97,16 +102,10 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Eyebrow(
-                    widget.demoMode
-                        ? 'ACCESS / DEMONSTRATION'
-                        : 'ACCESS / PI4 API',
-                  ),
-                  const SizedBox(height: 12),
                   Text(
                     widget.demoMode
-                        ? 'Colaborador · Aplicação móvel'
-                        : 'Colaborador · Sessão autenticada pela API PI4',
+                        ? 'Demonstração de colaborador'
+                        : 'Área do colaborador',
                   ),
                   const SizedBox(height: 18),
                   TextField(
@@ -121,6 +120,8 @@ class _LoginPageState extends State<LoginPage> {
                     TextField(
                       controller: password,
                       obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       enabled: !submitting,
                       decoration: const InputDecoration(
                         labelText: 'Palavra-passe',
@@ -161,7 +162,7 @@ class _LoginPageState extends State<LoginPage> {
                   Text(
                     widget.demoMode
                         ? 'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.'
-                        : 'A sessão API expira ao fim de 30 minutos. O token fica apenas na memória desta aplicação.',
+                        : 'A sessão é mantida apenas enquanto a aplicação está aberta.',
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ],
