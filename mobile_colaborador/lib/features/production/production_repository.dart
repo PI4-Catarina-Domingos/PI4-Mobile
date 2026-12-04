@@ -30,6 +30,10 @@ class WorkSummary {
     this.status,
     this.priority,
     this.dueDate,
+    this.executionId,
+    this.stageId,
+    this.revision,
+    this.assigneeId,
   });
 
   final String id;
@@ -37,6 +41,10 @@ class WorkSummary {
   final String? status;
   final String? priority;
   final DateTime? dueDate;
+  final String? executionId;
+  final String? stageId;
+  final int? revision;
+  final String? assigneeId;
 
   factory WorkSummary.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -56,8 +64,178 @@ class WorkSummary {
       status: value['status'] as String?,
       priority: value['priority'] as String?,
       dueDate: due is String ? DateTime.tryParse(due) : null,
+      executionId: value['executionId'] as String?,
+      stageId: value['stageId'] as String?,
+      revision: value['revision'] as int?,
+      assigneeId: value['assigneeId'] as String?,
     );
   }
+}
+
+class ProductionStage {
+  const ProductionStage({
+    required this.id,
+    required this.executionId,
+    required this.position,
+    required this.name,
+    required this.status,
+    required this.revision,
+    this.assigneeId,
+    this.assignedAt,
+    this.startedAt,
+    this.completedAt,
+    this.pauseReason,
+    this.pausedAt,
+  });
+
+  final String id;
+  final String executionId;
+  final int position;
+  final String name;
+  final String status;
+  final int revision;
+  final String? assigneeId;
+  final DateTime? assignedAt;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final String? pauseReason;
+  final DateTime? pausedAt;
+
+  factory ProductionStage.fromJson(Object? snapshot, Object? execution) {
+    if (snapshot is! Map<String, dynamic> ||
+        execution is! Map<String, dynamic> ||
+        snapshot['id'] is! String ||
+        snapshot['name'] is! String ||
+        snapshot['position'] is! int ||
+        execution['stageId'] != snapshot['id'] ||
+        execution['id'] is! String ||
+        execution['status'] is! String ||
+        execution['revision'] is! int) {
+      throw const FormatException('Etapa de produção inválida.');
+    }
+    return ProductionStage(
+      id: snapshot['id'] as String,
+      executionId: execution['id'] as String,
+      position: snapshot['position'] as int,
+      name: snapshot['name'] as String,
+      status: execution['status'] as String,
+      revision: execution['revision'] as int,
+      assigneeId: execution['assigneeId'] as String?,
+      assignedAt: _date(execution['assignedAt']),
+      startedAt: _date(execution['startedAt']),
+      completedAt: _date(execution['completedAt']),
+      pauseReason: execution['pauseReason'] as String?,
+      pausedAt: _date(execution['pausedAt']),
+    );
+  }
+}
+
+class ProductionEvent {
+  const ProductionEvent({
+    required this.id,
+    required this.actorId,
+    required this.operation,
+    required this.occurredAt,
+    this.reason,
+  });
+
+  final String id;
+  final String actorId;
+  final String operation;
+  final DateTime occurredAt;
+  final String? reason;
+
+  factory ProductionEvent.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value['id'] is! String ||
+        value['actorId'] is! String ||
+        value['operation'] is! String ||
+        value['occurredAt'] is! String) {
+      throw const FormatException('Evento de produção inválido.');
+    }
+    final occurredAt = DateTime.tryParse(value['occurredAt'] as String);
+    if (occurredAt == null) {
+      throw const FormatException('Data do evento inválida.');
+    }
+    return ProductionEvent(
+      id: value['id'] as String,
+      actorId: value['actorId'] as String,
+      operation: value['operation'] as String,
+      occurredAt: occurredAt,
+      reason: value['reason'] as String?,
+    );
+  }
+}
+
+class ProductionWorkDetail {
+  const ProductionWorkDetail({
+    required this.id,
+    required this.orderId,
+    required this.typeName,
+    required this.revision,
+    required this.stages,
+    required this.events,
+  });
+
+  final String id;
+  final String orderId;
+  final String typeName;
+  final int revision;
+  final List<ProductionStage> stages;
+  final List<ProductionEvent> events;
+
+  factory ProductionWorkDetail.fromJson(
+    Object? workValue,
+    Object? stagesValue,
+    Object? executionsValue,
+    Object? eventsValue,
+  ) {
+    if (workValue is! Map<String, dynamic> ||
+        stagesValue is! List ||
+        executionsValue is! List ||
+        eventsValue is! List ||
+        workValue['id'] is! String ||
+        workValue['orderId'] is! String ||
+        workValue['typeName'] is! String ||
+        workValue['revision'] is! int) {
+      throw const FormatException('Detalhe de trabalho inválido.');
+    }
+    final executions = <String, Object?>{};
+    for (final execution in executionsValue) {
+      if (execution is! Map<String, dynamic> ||
+          execution['stageId'] is! String) {
+        throw const FormatException('Execução de etapa inválida.');
+      }
+      executions[execution['stageId'] as String] = execution;
+    }
+    final stages = stagesValue
+        .map((snapshot) {
+          if (snapshot is! Map<String, dynamic> || snapshot['id'] is! String) {
+            throw const FormatException('Snapshot de etapa inválido.');
+          }
+          return ProductionStage.fromJson(
+            snapshot,
+            executions[snapshot['id'] as String],
+          );
+        })
+        .toList(growable: false);
+    return ProductionWorkDetail(
+      id: workValue['id'] as String,
+      orderId: workValue['orderId'] as String,
+      typeName: workValue['typeName'] as String,
+      revision: workValue['revision'] as int,
+      stages: List.unmodifiable(stages),
+      events: List.unmodifiable(eventsValue.map(ProductionEvent.fromJson)),
+    );
+  }
+}
+
+DateTime? _date(Object? value) {
+  if (value == null) return null;
+  if (value is! String) throw const FormatException('Data inválida.');
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) throw const FormatException('Data inválida.');
+  return parsed;
 }
 
 class WorkQueuePage {
@@ -101,11 +279,20 @@ class WorkQueues {
       !available.hasMore;
 }
 
-enum ProductionFailure { sessionExpired, accessDenied, communication }
+enum ProductionFailure {
+  sessionExpired,
+  accessDenied,
+  conflict,
+  notFound,
+  validation,
+  communication,
+}
 
 abstract interface class ProductionRepository {
   Future<ProductionCapabilities> capabilities(String token);
   Future<WorkQueues> queues(String token);
+  Future<ProductionWorkDetail> work(String token, String workId);
+  Future<void> command(String token, String workId, Map<String, Object?> data);
 }
 
 class ApiProductionRepository implements ProductionRepository {
@@ -125,8 +312,6 @@ class ApiProductionRepository implements ProductionRepository {
 
   @override
   Future<WorkQueues> queues(String token) async {
-    // O Workspace chama estas rotas candidatas apenas quando a API confirma
-    // capacidades de produção. Nenhuma rota administrativa é usada.
     final pages = await Future.wait([
       _get('works', token, query: {'assignee': 'me', 'limit': '20'}),
       _get(
@@ -147,6 +332,52 @@ class ApiProductionRepository implements ProductionRepository {
     }
   }
 
+  @override
+  Future<ProductionWorkDetail> work(String token, String workId) async {
+    final responses = await Future.wait([
+      _get('works/$workId', token),
+      _get('works/$workId/stages', token),
+      _get('works/$workId/executions', token),
+      _get('works/$workId/events', token, query: {'limit': '20'}),
+    ]);
+    try {
+      return ProductionWorkDetail.fromJson(
+        responses[0]['data'],
+        responses[1]['data'],
+        responses[2]['data'],
+        responses[3]['data'],
+      );
+    } on FormatException {
+      throw ProductionFailure.communication;
+    } on TypeError {
+      throw ProductionFailure.communication;
+    }
+  }
+
+  @override
+  Future<void> command(
+    String token,
+    String workId,
+    Map<String, Object?> data,
+  ) async {
+    try {
+      final response = await _api.send(
+        'POST',
+        'works/$workId/execution-commands',
+        data: data,
+        token: token,
+      );
+      if (response.statusCode == 401) throw ProductionFailure.sessionExpired;
+      if (response.statusCode == 403) throw ProductionFailure.accessDenied;
+      if (response.statusCode == 404) throw ProductionFailure.notFound;
+      if (response.statusCode == 409) throw ProductionFailure.conflict;
+      if (response.statusCode == 422) throw ProductionFailure.validation;
+      if (response.statusCode != 200) throw ProductionFailure.communication;
+    } on ApiTransportError {
+      throw ProductionFailure.communication;
+    }
+  }
+
   Future<Map<String, dynamic>> _get(
     String path,
     String token, {
@@ -156,6 +387,7 @@ class ApiProductionRepository implements ProductionRepository {
       final response = await _api.send('GET', path, query: query, token: token);
       if (response.statusCode == 401) throw ProductionFailure.sessionExpired;
       if (response.statusCode == 403) throw ProductionFailure.accessDenied;
+      if (response.statusCode == 404) throw ProductionFailure.notFound;
       if (response.statusCode != 200) throw ProductionFailure.communication;
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is! Map<String, dynamic>) throw ProductionFailure.communication;

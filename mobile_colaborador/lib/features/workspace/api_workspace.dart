@@ -139,24 +139,46 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
     ),
     WorkspaceTab.works => ListenableBuilder(
       listenable: _production,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: _production.refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            _statusCard(),
-            if (_production.queues case final queues?) ...[
-              const SizedBox(height: 16),
-              if (!queues.isEmpty) ...[
-                _Queue(title: 'Atribuídos a mim', page: queues.assigned),
-                const SizedBox(height: 12),
-                _Queue(title: 'Disponíveis', page: queues.available),
+      builder: (context, _) {
+        if (_production.selectedWorkId case final workId?) {
+          return ProductionWorkDetailView(
+            detail: _production.detail,
+            loading: _production.detailLoading,
+            commanding: _production.commanding,
+            error: _production.detailError,
+            userId: widget.session.user.id,
+            onBack: _production.closeWork,
+            onRetry: () => unawaited(_production.openWork(workId)),
+            onCommand: _executeCommand,
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: _production.refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              _statusCard(),
+              if (_production.queues case final queues?) ...[
+                const SizedBox(height: 16),
+                if (!queues.isEmpty) ...[
+                  _Queue(
+                    title: 'Atribuídos a mim',
+                    page: queues.assigned,
+                    onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  ),
+                  const SizedBox(height: 12),
+                  _Queue(
+                    title: 'Disponíveis',
+                    page: queues.available,
+                    onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  ),
+                ],
               ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
     WorkspaceTab.notifications => const PageBody(
       children: [
@@ -187,6 +209,38 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
         _production.queues == null,
     onRetry: () => unawaited(_production.refresh()),
   );
+
+  Future<ProductionFailure?> _executeCommand(
+    String action,
+    ProductionStage stage, {
+    String? reason,
+    String? assigneeId,
+    String? nextStageId,
+  }) async {
+    final failure = await _production.execute(
+      action,
+      stage,
+      reason: reason,
+      assigneeId: assigneeId,
+      nextStageId: nextStageId,
+    );
+    if (failure != null && mounted) {
+      final message = switch (failure) {
+        ProductionFailure.sessionExpired => 'A sessão expirou.',
+        ProductionFailure.accessDenied ||
+        ProductionFailure.notFound => 'A operação não está autorizada.',
+        ProductionFailure.conflict =>
+          'O estado mudou. O detalhe foi atualizado.',
+        ProductionFailure.validation => 'Verifique os campos obrigatórios.',
+        ProductionFailure.communication =>
+          'Falha de comunicação. Tente novamente.',
+      };
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+    return failure;
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -226,9 +280,10 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
 }
 
 class _Queue extends StatelessWidget {
-  const _Queue({required this.title, required this.page});
+  const _Queue({required this.title, required this.page, required this.onOpen});
   final String title;
   final WorkQueuePage page;
+  final ValueChanged<WorkSummary> onOpen;
 
   @override
   Widget build(BuildContext context) => Panel(
@@ -240,7 +295,8 @@ class _Queue extends StatelessWidget {
         children: [
           if (page.items.isEmpty)
             const Text('A API confirmou que esta fila está vazia.'),
-          for (final work in page.items) WorkSummaryCard(work: work),
+          for (final work in page.items)
+            WorkSummaryCard(work: work, onTap: () => onOpen(work)),
           if (page.hasMore) const Text('A mostrar a primeira página da fila.'),
         ],
       ),

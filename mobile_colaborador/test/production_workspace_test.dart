@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile_colaborador/app.dart';
 import 'package:mobile_colaborador/features/auth/api_auth_repository.dart';
+import 'package:mobile_colaborador/features/production/production_widgets.dart';
 
 const user = {
   'id': 'a9b7b4ba-27c8-4ec1-9e4f-03e424ed3e75',
@@ -232,4 +233,215 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets(
+    'executes API workflow and reloads persisted detail after restart',
+    (tester) async {
+      const workId = '33333333-3333-4333-8333-333333333333';
+      const stageId = '44444444-4444-4444-8444-444444444444';
+      const executionId = '55555555-5555-4555-8555-555555555555';
+      var status = 'AVAILABLE';
+      var revision = 1;
+      String? assigneeId;
+      String? pauseReason;
+      String? startedAt;
+      String? completedAt;
+      final actions = <String>[];
+      final events = <Map<String, Object?>>[];
+
+      http.Response production(http.Request request) {
+        final path = request.url.path;
+        if (path.endsWith('/capabilities')) return capabilities(true);
+        if (path.endsWith('/execution-commands')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final action = body['action'] as String;
+          actions.add(action);
+          revision++;
+          if (action == 'CLAIM') assigneeId = user['id'] as String;
+          if (action == 'START') {
+            status = 'IN_PROGRESS';
+            startedAt = DateTime.now().toUtc().toIso8601String();
+          }
+          if (action == 'PAUSE') {
+            status = 'PAUSED';
+            pauseReason = body['reason'] as String;
+          }
+          if (action == 'RESUME') {
+            status = 'IN_PROGRESS';
+            pauseReason = null;
+          }
+          if (action == 'COMPLETE') {
+            status = 'COMPLETED';
+            completedAt = DateTime.now().toUtc().toIso8601String();
+          }
+          events.insert(0, {
+            'id': 'event-${events.length + 1}',
+            'executionId': executionId,
+            'actorId': user['id'],
+            'operation': action,
+            'occurredAt': DateTime.now().toUtc().toIso8601String(),
+            if (action == 'PAUSE') 'reason': body['reason'],
+          });
+          return json({
+            'data': {
+              'workId': workId,
+              'executionId': executionId,
+              'status': status,
+              'revision': revision,
+            },
+          });
+        }
+        if (path.endsWith('/works')) {
+          final mine = request.url.queryParameters['assignee'] == 'me';
+          final isMine = mine
+              ? assigneeId != null
+              : assigneeId == null && status == 'AVAILABLE';
+          return page(
+            isMine
+                ? [
+                    {
+                      'id': workId,
+                      'typeName': 'Prótese operacional',
+                      'status': status,
+                      'executionId': executionId,
+                      'stageId': stageId,
+                      'revision': revision,
+                      'assigneeId': assigneeId,
+                    },
+                  ]
+                : [],
+          );
+        }
+        if (path.endsWith('/stages')) {
+          return json({
+            'data': [
+              {'id': stageId, 'position': 1, 'name': 'Preparação'},
+            ],
+          });
+        }
+        if (path.endsWith('/executions')) {
+          return json({
+            'data': [
+              {
+                'id': executionId,
+                'stageId': stageId,
+                'status': status,
+                'assigneeId': assigneeId,
+                'revision': revision,
+                'assignedAt': null,
+                'startedAt': startedAt,
+                'completedAt': completedAt,
+                'pauseReason': pauseReason,
+                'pausedAt': status == 'PAUSED'
+                    ? DateTime.now().toUtc().toIso8601String()
+                    : null,
+              },
+            ],
+          });
+        }
+        if (path.endsWith('/events')) return page(events);
+        if (path.endsWith('/$workId')) {
+          return json({
+            'data': {
+              'id': workId,
+              'orderId': '11111111-1111-4111-8111-111111111111',
+              'typeName': 'Prótese operacional',
+              'revision': revision,
+            },
+          });
+        }
+        fail('Unexpected production route: ${request.url}');
+      }
+
+      await signIn(tester, production);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Prótese operacional'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Assumir etapa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar execução'), findsOneWidget);
+
+      await tester.tap(find.text('Iniciar execução'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pausar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Justificação da pausa'), findsOneWidget);
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(find.text('A justificação é obrigatória.'), findsOneWidget);
+      expect(actions, ['CLAIM', 'START']);
+      await tester.enterText(find.byType(TextField).last, 'Aguardar material');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Confirmar'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(actions, ['CLAIM', 'START', 'PAUSE']);
+      expect(status, 'PAUSED', reason: actions.toString());
+      expect(find.text('Em pausa'), findsNWidgets(2));
+      expect(
+        find.textContaining('Justificação: Aguardar material'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Retomar execução'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Concluir etapa'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir etapa'));
+      await tester.pumpAndSettle();
+      expect(status, 'COMPLETED', reason: actions.toString());
+      expect(find.byType(ProductionWorkDetailView), findsOneWidget);
+      final completedView = tester.widget<ProductionWorkDetailView>(
+        find.byType(ProductionWorkDetailView),
+      );
+      expect(completedView.loading, isFalse);
+      expect(completedView.error, isNull);
+      expect(completedView.detail, isNotNull);
+      expect(completedView.detail!.stages.single.status, 'COMPLETED');
+      expect(
+        completedView.detail!.events.map((event) => event.operation),
+        contains('COMPLETE'),
+      );
+      expect(
+        completedView.detail!.events
+            .firstWhere((event) => event.operation == 'PAUSE')
+            .reason,
+        'Aguardar material',
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await signIn(tester, production);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Prótese operacional'));
+      await tester.pumpAndSettle();
+      final reopenedView = tester.widget<ProductionWorkDetailView>(
+        find.byType(ProductionWorkDetailView),
+      );
+      expect(reopenedView.detail!.stages.single.status, 'COMPLETED');
+      expect(
+        reopenedView.detail!.events.map((event) => event.operation),
+        contains('COMPLETE'),
+      );
+      expect(
+        reopenedView.detail!.events
+            .firstWhere((event) => event.operation == 'PAUSE')
+            .reason,
+        'Aguardar material',
+      );
+    },
+  );
 }

@@ -47,7 +47,7 @@ class Pi4ApiClient {
     String method,
     String path, {
     Map<String, String>? query,
-    Map<String, String>? data,
+    Map<String, Object?>? data,
     String? token,
   }) async {
     final relative = Uri(pathSegments: path.split('/'), queryParameters: query);
