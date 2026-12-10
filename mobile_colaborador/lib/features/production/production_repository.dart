@@ -239,10 +239,15 @@ DateTime? _date(Object? value) {
 }
 
 class WorkQueuePage {
-  const WorkQueuePage({required this.items, required this.hasMore});
+  const WorkQueuePage({
+    required this.items,
+    required this.hasMore,
+    this.nextCursor,
+  });
 
   final List<WorkSummary> items;
   final bool hasMore;
+  final String? nextCursor;
 
   factory WorkQueuePage.fromJson(Map<String, dynamic> body) {
     final data = body['data'];
@@ -262,8 +267,15 @@ class WorkQueuePage {
     return WorkQueuePage(
       items: List.unmodifiable(data.map(WorkSummary.fromJson)),
       hasMore: hasMore,
+      nextCursor: nextCursor as String?,
     );
   }
+
+  WorkQueuePage append(WorkQueuePage next) => WorkQueuePage(
+    items: List.unmodifiable([...items, ...next.items]),
+    hasMore: next.hasMore,
+    nextCursor: next.nextCursor,
+  );
 }
 
 class WorkQueues {
@@ -290,7 +302,23 @@ enum ProductionFailure {
 
 abstract interface class ProductionRepository {
   Future<ProductionCapabilities> capabilities(String token);
-  Future<WorkQueues> queues(String token);
+  Future<WorkQueues> queues(
+    String token, {
+    String? query,
+    String? type,
+    String? stage,
+    String sort = 'id',
+  });
+  Future<WorkQueuePage> queue(
+    String token, {
+    required String assignee,
+    String? status,
+    String? query,
+    String? type,
+    String? stage,
+    String sort = 'id',
+    String? cursor,
+  });
   Future<ProductionWorkDetail> work(String token, String workId);
   Future<void> command(String token, String workId, Map<String, Object?> data);
 }
@@ -311,20 +339,65 @@ class ApiProductionRepository implements ProductionRepository {
   }
 
   @override
-  Future<WorkQueues> queues(String token) async {
+  Future<WorkQueues> queues(
+    String token, {
+    String? query,
+    String? type,
+    String? stage,
+    String sort = 'id',
+  }) async {
     final pages = await Future.wait([
-      _get('works', token, query: {'assignee': 'me', 'limit': '20'}),
-      _get(
-        'works',
+      queue(
         token,
-        query: {'assignee': 'unassigned', 'status': 'AVAILABLE', 'limit': '20'},
+        assignee: 'me',
+        query: query,
+        type: type,
+        stage: stage,
+        sort: sort,
+      ),
+      queue(
+        token,
+        assignee: 'unassigned',
+        status: 'AVAILABLE',
+        query: query,
+        type: type,
+        stage: stage,
+        sort: sort,
       ),
     ]);
+    return WorkQueues(assigned: pages[0], available: pages[1]);
+  }
+
+  @override
+  Future<WorkQueuePage> queue(
+    String token, {
+    required String assignee,
+    String? status,
+    String? query,
+    String? type,
+    String? stage,
+    String sort = 'id',
+    String? cursor,
+  }) async {
+    final parameters = <String, String>{
+      'assignee': assignee,
+      'limit': '20',
+      'sort': sort,
+    };
+    if (status != null) parameters['status'] = status;
+    if (query != null && query.trim().isNotEmpty) {
+      parameters['q'] = query.trim();
+    }
+    if (type != null && type.trim().isNotEmpty) {
+      parameters['type'] = type.trim();
+    }
+    if (stage != null && stage.trim().isNotEmpty) {
+      parameters['stage'] = stage.trim();
+    }
+    if (cursor != null) parameters['cursor'] = cursor;
+    final body = await _get('works', token, query: parameters);
     try {
-      return WorkQueues(
-        assigned: WorkQueuePage.fromJson(pages[0]),
-        available: WorkQueuePage.fromJson(pages[1]),
-      );
+      return WorkQueuePage.fromJson(body);
     } on FormatException {
       throw ProductionFailure.communication;
     } on TypeError {

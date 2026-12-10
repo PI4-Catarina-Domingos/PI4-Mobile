@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../auth/api_auth_repository.dart';
 import '../auth/auth_session.dart';
 import '../auth/collaborator_profile_page.dart';
 import '../production/production_controller.dart';
 import '../production/production_repository.dart';
 import '../production/production_widgets.dart';
+import 'collaboration_repository.dart';
+import 'collaboration_widgets.dart';
 
 enum WorkspaceTab {
   home('Início', Icons.grid_view),
@@ -29,11 +32,13 @@ class ApiWorkspace extends StatefulWidget {
     required this.onSessionUpdated,
     required this.onSessionRejected,
     required this.onLogout,
+    this.collaborationRepository,
   });
 
   final AuthSession session;
   final AuthRepository authRepository;
   final ProductionRepository? productionRepository;
+  final CollaborationRepository? collaborationRepository;
   final ValueChanged<AuthSession> onSessionUpdated;
   final ValueChanged<String> onSessionRejected;
   final Future<void> Function() onLogout;
@@ -45,8 +50,18 @@ class ApiWorkspace extends StatefulWidget {
 class _ApiWorkspaceState extends State<ApiWorkspace>
     with WidgetsBindingObserver {
   late final ProductionController _production;
+  late final CollaborationRepository? _collaboration;
   WorkspaceTab _tab = WorkspaceTab.home;
   Timer? _timer;
+  Timer? _searchDebounce;
+  final _searchController = TextEditingController();
+  final _typeFilterController = TextEditingController();
+  final _stageFilterController = TextEditingController();
+  final _notificationsKey = GlobalKey<NotificationCenterState>();
+  String _searchQuery = '';
+  String _typeFilter = '';
+  String _stageFilter = '';
+  String _sort = 'id';
   bool _checkingDenied = false;
 
   @override
@@ -59,6 +74,12 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
         'A sessão expirou ou foi revogada. Inicie sessão novamente.',
       ),
     )..addListener(_checkDeniedSession);
+    final auth = widget.authRepository;
+    _collaboration =
+        widget.collaborationRepository ??
+        (auth is ApiAuthRepository
+            ? ApiCollaborationRepository(auth.apiClient)
+            : null);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_production.refresh());
     _startPolling();
@@ -69,6 +90,9 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
     _timer?.cancel();
     if (state == AppLifecycleState.resumed) {
       unawaited(_production.refresh());
+      unawaited(
+        _notificationsKey.currentState?.refresh() ?? Future<void>.value(),
+      );
       _startPolling();
     }
   }
@@ -107,11 +131,65 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   void _select(WorkspaceTab tab) {
     setState(() => _tab = tab);
     if (tab == WorkspaceTab.works) unawaited(_production.refresh());
+    if (tab == WorkspaceTab.notifications) {
+      unawaited(
+        _notificationsKey.currentState?.refresh() ?? Future<void>.value(),
+      );
+    }
+  }
+
+  void _search(String value) {
+    _searchQuery = value.trim();
+    _scheduleQueueRefresh();
+  }
+
+  void _filter() {
+    _typeFilter = _typeFilterController.text.trim();
+    _stageFilter = _stageFilterController.text.trim();
+    _scheduleQueueRefresh();
+  }
+
+  void _scheduleQueueRefresh() {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && _tab == WorkspaceTab.works) {
+        unawaited(_refreshQueues());
+      }
+    });
+  }
+
+  void _setSort(String value) {
+    _sort = value;
+    unawaited(_refreshQueues());
+  }
+
+  Future<void> _refreshQueues() => _production.refresh(
+    query: _searchQuery,
+    type: _typeFilter,
+    stage: _stageFilter,
+    sort: _sort,
+  );
+
+  void _clearFilters() {
+    _typeFilterController.clear();
+    _stageFilterController.clear();
+    _typeFilter = '';
+    _stageFilter = '';
+    unawaited(_refreshQueues());
+  }
+
+  void _openNotificationWork(String workId) {
+    setState(() => _tab = WorkspaceTab.works);
+    unawaited(_production.openWork(workId));
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _typeFilterController.dispose();
+    _stageFilterController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _production.dispose();
     super.dispose();
@@ -150,6 +228,14 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             onBack: _production.closeWork,
             onRetry: () => unawaited(_production.openWork(workId)),
             onCommand: _executeCommand,
+            collaboration: WorkCollaborationPanel(
+              repository: _collaboration,
+              token: widget.session.token,
+              workId: workId,
+              onSessionExpired: () => widget.onSessionRejected(
+                'A sessão expirou ou foi revogada. Inicie sessão novamente.',
+              ),
+            ),
           );
         }
         return RefreshIndicator(
@@ -159,39 +245,92 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             padding: const EdgeInsets.all(16),
             children: [
               _statusCard(),
-              if (_production.queues case final queues?) ...[
-                const SizedBox(height: 16),
-                if (!queues.isEmpty) ...[
-                  _Queue(
-                    title: 'Atribuídos a mim',
-                    page: queues.assigned,
-                    onOpen: (work) => unawaited(_production.openWork(work.id)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchController,
+                onChanged: _search,
+                decoration: const InputDecoration(
+                  labelText: 'Pesquisar trabalhos',
+                  hintText: 'ID, tipo de trabalho ou etapa',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Filtros'),
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  TextField(
+                    controller: _typeFilterController,
+                    onChanged: (_) => _filter(),
+                    decoration: const InputDecoration(
+                      labelText: 'Tipo de trabalho',
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _Queue(
-                    title: 'Disponíveis',
-                    page: queues.available,
-                    onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _stageFilterController,
+                    onChanged: (_) => _filter(),
+                    decoration: const InputDecoration(labelText: 'Etapa'),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _typeFilter.isEmpty && _stageFilter.isEmpty
+                          ? null
+                          : _clearFilters,
+                      child: const Text('Limpar filtros'),
+                    ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _sort,
+                decoration: const InputDecoration(labelText: 'Ordenar por'),
+                items: const [
+                  DropdownMenuItem(value: 'id', child: Text('Identificador')),
+                  DropdownMenuItem(
+                    value: 'updated',
+                    child: Text('Atividade recente'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) _setSort(value);
+                },
+              ),
+              if (_production.queues case final queues?) ...[
+                const SizedBox(height: 16),
+                _Queue(
+                  title: 'Atribuídos a mim',
+                  page: queues.assigned,
+                  onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  onLoadMore: () =>
+                      unawaited(_production.loadMore(assigned: true)),
+                ),
+                const SizedBox(height: 12),
+                _Queue(
+                  title: 'Disponíveis',
+                  page: queues.available,
+                  onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  onLoadMore: () =>
+                      unawaited(_production.loadMore(assigned: false)),
+                ),
               ],
             ],
           ),
         );
       },
     ),
-    WorkspaceTab.notifications => const PageBody(
-      children: [
-        Panel(
-          title: 'Notificações indisponíveis',
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'O serviço de notificações ainda não está ligado à app.',
-            ),
-          ),
-        ),
-      ],
+    WorkspaceTab.notifications => NotificationCenter(
+      key: _notificationsKey,
+      repository: _collaboration,
+      token: widget.session.token,
+      onOpenWork: _openNotificationWork,
+      onSessionExpired: () => widget.onSessionRejected(
+        'A sessão expirou ou foi revogada. Inicie sessão novamente.',
+      ),
     ),
     WorkspaceTab.profile => CollaboratorProfilePage(
       session: widget.session,
@@ -280,10 +419,16 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
 }
 
 class _Queue extends StatelessWidget {
-  const _Queue({required this.title, required this.page, required this.onOpen});
+  const _Queue({
+    required this.title,
+    required this.page,
+    required this.onOpen,
+    required this.onLoadMore,
+  });
   final String title;
   final WorkQueuePage page;
   final ValueChanged<WorkSummary> onOpen;
+  final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context) => Panel(
@@ -297,7 +442,11 @@ class _Queue extends StatelessWidget {
             const Text('A API confirmou que esta fila está vazia.'),
           for (final work in page.items)
             WorkSummaryCard(work: work, onTap: () => onOpen(work)),
-          if (page.hasMore) const Text('A mostrar a primeira página da fila.'),
+          if (page.hasMore)
+            OutlinedButton(
+              onPressed: onLoadMore,
+              child: const Text('Carregar mais'),
+            ),
         ],
       ),
     ),

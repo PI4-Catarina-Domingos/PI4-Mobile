@@ -28,16 +28,21 @@ class Pi4ApiClient {
   static Uri _parseBaseUrl(String value) {
     final uri = Uri.tryParse(value.trim());
     const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
+    final secure = uri?.scheme == 'https';
+    final localDebugHttp =
+        uri?.scheme == 'http' &&
+        kDebugMode &&
+        uri != null &&
+        localHosts.contains(uri.host);
     if (uri == null ||
         !uri.hasAuthority ||
-        !localHosts.contains(uri.host) ||
-        !kDebugMode ||
         !{'http', 'https'}.contains(uri.scheme) ||
+        (!secure && !localDebugHttp) ||
         uri.userInfo.isNotEmpty ||
         uri.query.isNotEmpty ||
         uri.fragment.isNotEmpty) {
       throw ArgumentError(
-        'A integração PI4 requer um endereço local em debug.',
+        'Use HTTPS na API; HTTP só é permitido para hosts locais em debug.',
       );
     }
     return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/');
@@ -50,8 +55,7 @@ class Pi4ApiClient {
     Map<String, Object?>? data,
     String? token,
   }) async {
-    final relative = Uri(pathSegments: path.split('/'), queryParameters: query);
-    final request = http.Request(method, _baseUri.resolveUri(relative))
+    final request = http.Request(method, _requestUri(path, query))
       ..followRedirects = false
       ..headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -75,6 +79,45 @@ class Pi4ApiClient {
         'Não foi possível ligar à API PI4. Verifique a ligação.',
       );
     }
+  }
+
+  Future<http.Response> upload(
+    String path, {
+    required String token,
+    required String fieldName,
+    required String fileName,
+    required Uint8List bytes,
+    Map<String, String>? fields,
+  }) async {
+    final request = http.MultipartRequest('POST', _requestUri(path, null))
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json'
+      ..headers['Authorization'] = 'Bearer $token'
+      ..fields.addAll(fields ?? {})
+      ..files.add(
+        http.MultipartFile.fromBytes(fieldName, bytes, filename: fileName),
+      );
+    try {
+      return await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_requestTimeout);
+    } on TimeoutException {
+      throw const ApiTransportError(
+        'REQUEST_TIMEOUT',
+        'A API demorou demasiado tempo a responder. Tente novamente.',
+      );
+    } on http.ClientException {
+      throw const ApiTransportError(
+        'NETWORK_ERROR',
+        'Não foi possível ligar à API PI4. Verifique a ligação.',
+      );
+    }
+  }
+
+  Uri _requestUri(String path, Map<String, String>? query) {
+    final relative = Uri(pathSegments: path.split('/'), queryParameters: query);
+    return _baseUri.resolveUri(relative);
   }
 
   void dispose() {

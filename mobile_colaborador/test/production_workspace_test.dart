@@ -53,6 +53,17 @@ Future<void> signIn(
       logout?.call();
       return http.Response('', 204);
     }
+    if (request.url.path.endsWith('/notifications')) {
+      return json({
+        'data': [],
+        'page': {'hasMore': false, 'nextCursor': null, 'limit': 20},
+        'unreadCount': 0,
+      });
+    }
+    if (request.url.path.endsWith('/notes') ||
+        request.url.path.endsWith('/documents')) {
+      return page([]);
+    }
     expect(request.url.path, startsWith('/api/v1/works'));
     return production(request);
   });
@@ -107,7 +118,7 @@ void main() {
       find.widgetWithText(NavigationDestination, 'Notificações'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Notificações indisponíveis'), findsOneWidget);
+    expect(find.text('Não existem notificações.'), findsOneWidget);
     expect(find.text('Sem trabalhos nas suas filas'), findsNothing);
   });
 
@@ -153,6 +164,45 @@ void main() {
     expect(find.text('Prótese da API'), findsOneWidget);
     expect(find.text('Campo fora da projeção móvel'), findsNothing);
     expect(find.text('Executar etapa'), findsNothing);
+  });
+
+  testWidgets('sends search, type, stage and ordering to both queues', (
+    tester,
+  ) async {
+    final queries = <Map<String, String>>[];
+    await signIn(tester, (request) {
+      if (request.url.path.endsWith('/capabilities')) return capabilities(true);
+      queries.add(request.url.queryParameters);
+      return page([]);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Pesquisar trabalhos'),
+      'captura',
+    );
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tipo de trabalho'),
+      'Nome',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Etapa'), 'Prepar');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final filtered = queries.where(
+      (query) =>
+          query['q'] == 'captura' &&
+          query['type'] == 'Nome' &&
+          query['stage'] == 'Prepar',
+    );
+    expect(filtered.length, 2);
+    expect(
+      filtered.map((query) => query['assignee']),
+      unorderedEquals(['me', 'unassigned']),
+    );
   });
 
   testWidgets('retries network failure without fabricating an empty queue', (
@@ -222,7 +272,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Terminar sessão'),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.tap(find.text('Terminar sessão'));
     await tester.pumpAndSettle();
@@ -357,6 +412,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
       await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Prótese operacional'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Assumir etapa'));
@@ -425,6 +482,8 @@ void main() {
       await signIn(tester, production);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Prótese operacional'));
       await tester.pumpAndSettle();

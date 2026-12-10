@@ -170,6 +170,7 @@ class ProductionWorkDetailView extends StatelessWidget {
     required this.onBack,
     required this.onRetry,
     required this.onCommand,
+    this.collaboration,
   });
 
   final ProductionWorkDetail? detail;
@@ -180,6 +181,7 @@ class ProductionWorkDetailView extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onRetry;
   final ProductionCommand onCommand;
+  final Widget? collaboration;
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +363,7 @@ class ProductionWorkDetailView extends StatelessWidget {
                   ],
                 ),
         ),
+        ?collaboration,
       ],
     );
   }

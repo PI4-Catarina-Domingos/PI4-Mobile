@@ -271,6 +271,15 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
                 ],
               ),
             ),
+            const Panel(
+              title: 'Privacidade e dados',
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Informação provisória: esta funcionalidade está em validação isolada e não constitui uma política de privacidade aprovada. Não define fundamento jurídico, prazos de conservação ou responsáveis. Utilize apenas dados sintéticos até essas regras serem aprovadas.',
+                ),
+              ),
+            ),
           ] else
             const Panel(
               title: 'Perfil de colaborador',

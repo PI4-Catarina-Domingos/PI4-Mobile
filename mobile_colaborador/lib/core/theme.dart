@@ -104,23 +104,23 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 14),
-    decoration: BoxDecoration(
+    child: Material(
       color: Colors.white,
-      border: Border.all(color: line),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(15),
-          child: Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w800),
+      shape: Border.all(color: line),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(15),
+            child: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
-        ),
-        const Divider(height: 1),
-        child,
-      ],
+          const Divider(height: 1),
+          child,
+        ],
+      ),
     ),
   );
 }

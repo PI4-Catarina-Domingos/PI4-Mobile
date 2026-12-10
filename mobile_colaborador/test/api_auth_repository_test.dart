@@ -107,14 +107,17 @@ void main() {
     client.close();
   });
 
-  test('rejects non-local HTTP API URLs', () {
+  test('requires HTTPS outside local debug hosts', () {
     expect(
       () => ApiAuthRepository(baseUrl: 'http://api.example.test/api/v1'),
       throwsArgumentError,
     );
-    expect(
-      () => ApiAuthRepository(baseUrl: 'https://api.example.test/api/v1'),
-      throwsArgumentError,
+    final remoteClient = MockClient((_) async => http.Response('', 204));
+    final remoteRepository = ApiAuthRepository(
+      baseUrl: 'https://api.example.test/api/v1',
+      client: remoteClient,
     );
+    remoteRepository.dispose();
+    remoteClient.close();
   });
 }
