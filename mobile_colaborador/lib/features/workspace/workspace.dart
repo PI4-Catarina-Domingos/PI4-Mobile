@@ -89,7 +89,7 @@ class _WorkspaceState extends State<Workspace> {
                   tooltip: 'Voltar',
                   icon: const Icon(Icons.chevron_left, color: gold),
                 )
-              : const Center(child: ToothIcon()),
+              : const LaboratoryMark(),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -313,7 +313,7 @@ class _DemoDataNotice extends StatelessWidget {
               Eyebrow('DADOS DE DEMONSTRAÇÃO'),
               SizedBox(height: 3),
               Text(
-                'Trabalhos, indicadores e alertas ainda não vêm da API PI4.',
+                'Trabalhos, indicadores e alertas ainda não são sincronizados com o serviço do laboratório.',
                 style: TextStyle(fontSize: 11, color: muted),
               ),
             ],

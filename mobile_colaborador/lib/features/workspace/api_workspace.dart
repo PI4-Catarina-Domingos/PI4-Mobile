@@ -389,7 +389,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
     },
     child: Scaffold(
       appBar: AppBar(
-        leading: const Center(child: ToothIcon()),
+        leading: const LaboratoryMark(),
         title: Text(_tab.label),
         actions: [
           Padding(

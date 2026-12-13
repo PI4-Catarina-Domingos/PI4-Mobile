@@ -31,7 +31,7 @@ class _LoginPageState extends State<LoginPage> {
     super.initState();
     error = widget.sessionNotice;
     email = TextEditingController(
-      text: widget.demoMode ? 'catarina@atelier.pt' : '',
+      text: widget.demoMode ? 'colaborador@example.test' : '',
     );
     password = TextEditingController(
       text: widget.demoMode ? 'laboratorio' : '',
@@ -78,8 +78,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      leading: const Center(child: ToothIcon()),
-      title: const Text('Atelier'),
+      title: const Text('App do Colaborador'),
     ),
     body: SafeArea(
       child: PageBody(

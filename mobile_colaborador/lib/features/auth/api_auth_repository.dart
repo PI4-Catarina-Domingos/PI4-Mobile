@@ -136,7 +136,7 @@ class ApiAuthRepository implements AuthRepository {
       );
     }
     return AuthException(
-      'A API PI4 respondeu com um erro (${response.statusCode}).',
+      'O serviço do laboratório respondeu com um erro (${response.statusCode}).',
       code: code,
     );
   }

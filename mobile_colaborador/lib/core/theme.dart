@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-const ink = Color(0xff111111);
-const gold = Color(0xffb89b5e);
-const ivory = Color(0xfff5f3ee);
+const ink = Color(0xff090909);
+const gold = Color(0xffbba17c);
+const accentText = Color(0xff493b20);
+const ivory = Color(0xfff4f0e7);
 const line = Color(0xffe2ded5);
 const muted = Color(0xff696762);
 ThemeData atelierTheme() => ThemeData(
@@ -54,7 +55,7 @@ class Eyebrow extends StatelessWidget {
       fontFamily: 'IBM Plex Mono',
       fontSize: 10,
       letterSpacing: 1,
-      color: gold,
+      color: accentText,
       fontWeight: FontWeight.w600,
     ),
   );
@@ -152,6 +153,25 @@ class _GridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class LaboratoryMark extends StatelessWidget {
+  const LaboratoryMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ColoredBox(
+      color: ivory,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Image.asset(
+          'assets/brand/laboratory_logo.png',
+          width: 40,
+          semanticLabel: 'Laboratório Catarina Domingos',
+        ),
+      ),
+    ),
+  );
 }
 
 class ToothIcon extends StatelessWidget {

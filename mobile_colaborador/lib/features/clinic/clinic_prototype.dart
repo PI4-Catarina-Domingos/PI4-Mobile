@@ -8,7 +8,7 @@ class ClinicPrototypeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Atelier · Clínica (protótipo)',
+    title: 'Catarina Domingos — Clínica (protótipo)',
     theme: atelierTheme(),
     home: const ClinicWorkspace(),
   );
@@ -87,6 +87,7 @@ class _ClinicWorkspaceState extends State<ClinicWorkspace> {
     final isPatients = _tabIndex == 1;
     return Scaffold(
       appBar: AppBar(
+        leading: const LaboratoryMark(),
         title: Text(isPatients ? 'Pacientes' : 'Médicos'),
         actions: [
           IconButton(

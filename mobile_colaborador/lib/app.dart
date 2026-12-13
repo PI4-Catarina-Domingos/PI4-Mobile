@@ -48,7 +48,7 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
     } else if (widget.apiBaseUrl.trim().isEmpty) {
       _authRepository = const UnavailableAuthRepository(
         AuthException(
-          'A API PI4 não está configurada. Defina PI4_API_BASE_URL para iniciar sessão.',
+          'O endereço do serviço do laboratório não está configurado. Contacte o administrador.',
           code: 'API_NOT_CONFIGURED',
         ),
       );
@@ -58,7 +58,7 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
       } on ArgumentError {
         _authRepository = const UnavailableAuthRepository(
           AuthException(
-            'O endereço configurado para a API PI4 é inválido. Use HTTPS; HTTP só é aceite para hosts locais em debug.',
+            'O endereço do serviço do laboratório é inválido. Use HTTPS; HTTP só é aceite para hosts locais em debug.',
             code: 'INVALID_API_URL',
           ),
         );
@@ -151,7 +151,7 @@ class _CollaboratorAppState extends State<CollaboratorApp> {
     final generation = _sessionGeneration;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Atelier · Colaborador',
+      title: 'Catarina Domingos — Colaborador',
       theme: atelierTheme(),
       home: _session != null
           ? Workspace(

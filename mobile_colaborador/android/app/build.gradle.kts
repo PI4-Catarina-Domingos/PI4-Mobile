@@ -29,6 +29,19 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "area"
+    productFlavors {
+        create("colaborador") {
+            dimension = "area"
+            manifestPlaceholders["appLabel"] = "Catarina Domingos — Colaborador"
+        }
+        create("clinica") {
+            dimension = "area"
+            applicationIdSuffix = ".clinica"
+            manifestPlaceholders["appLabel"] = "Catarina Domingos — Clínica (protótipo)"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

@@ -76,7 +76,7 @@ class Pi4ApiClient {
     } on http.ClientException {
       throw const ApiTransportError(
         'NETWORK_ERROR',
-        'Não foi possível ligar à API PI4. Verifique a ligação.',
+        'Não foi possível ligar ao serviço do laboratório. Verifique a ligação.',
       );
     }
   }
@@ -110,7 +110,7 @@ class Pi4ApiClient {
     } on http.ClientException {
       throw const ApiTransportError(
         'NETWORK_ERROR',
-        'Não foi possível ligar à API PI4. Verifique a ligação.',
+        'Não foi possível ligar ao serviço do laboratório. Verifique a ligação.',
       );
     }
   }
