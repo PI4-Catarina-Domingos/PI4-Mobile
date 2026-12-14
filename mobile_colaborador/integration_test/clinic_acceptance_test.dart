@@ -24,6 +24,11 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 150));
     expect(find.text('Paciente A'), findsOneWidget);
     expect(find.text('Paciente B'), findsNothing);
+    await tester.tap(find.text('Encomendas').last);
+    await tester.pumpAndSettle(const Duration(milliseconds: 150));
+    expect(find.text('Paciente A'), findsOneWidget);
+    expect(find.text('Paciente B'), findsNothing);
+    expect(find.textContaining('Novo'), findsOneWidget);
     await tester.tap(find.byTooltip('Terminar sessão'));
     await tester.pumpAndSettle();
     expect(find.text('Paciente A'), findsNothing);

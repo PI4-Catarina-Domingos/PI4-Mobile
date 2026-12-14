@@ -2,6 +2,16 @@ import 'dart:convert';
 
 import '../../core/api_client.dart';
 
+enum ClinicSection {
+  doctors('mobile/clinic/doctors', 'Médicos'),
+  patients('patients', 'Pacientes'),
+  orders('orders', 'Encomendas');
+
+  const ClinicSection(this.path, this.label);
+  final String path;
+  final String label;
+}
+
 class ClinicEntry {
   const ClinicEntry(this.id, this.name, this.description);
 
@@ -9,11 +19,25 @@ class ClinicEntry {
   final String name;
   final String description;
 
-  factory ClinicEntry.parse(Map<String, dynamic> row, bool patients) {
+  factory ClinicEntry.parse(Map<String, dynamic> row, ClinicSection section) {
     final id = row['id'] as String;
+    if (section == ClinicSection.orders) {
+      final name = row['patient']['name'] as String;
+      final doctor = row['doctor']['name'] as String;
+      final status = row['status'] as String;
+      final count = row['workCount'] as int;
+      if (id.isEmpty || name.trim().isEmpty || count < 0) {
+        throw const FormatException();
+      }
+      return ClinicEntry(
+        id,
+        name,
+        '$doctor · $status · Trabalhos ($count)\n$id',
+      );
+    }
     final name = row['name'] as String;
     if (id.isEmpty || name.trim().isEmpty) throw const FormatException();
-    final description = patients
+    final description = section == ClinicSection.patients
         ? 'Encomenda ${row['orderId'] as String}'
         : '${row['specialty'] as String} · ${row['licenseNumber'] as String}';
     return ClinicEntry(id, name, description);
@@ -24,13 +48,13 @@ class ClinicRepository {
   ClinicRepository(this.client);
   final Pi4ApiClient client;
 
-  Future<List<ClinicEntry>> load(String token, {required bool patients}) async {
+  Future<List<ClinicEntry>> load(String token, ClinicSection section) async {
     final rows = <ClinicEntry>[];
     var cursor = 0;
     while (true) {
       final result = await client.send(
         'GET',
-        patients ? 'patients' : 'mobile/clinic/doctors',
+        section.path,
         token: token,
         query: {'limit': '100', 'cursor': cursor.toString()},
       );
@@ -50,8 +74,11 @@ class ClinicRepository {
         final body =
             jsonDecode(utf8.decode(result.bodyBytes)) as Map<String, dynamic>;
         final batch =
-            (patients ? body['data'] : body['data']['doctors']) as List;
-        rows.addAll(batch.map((row) => ClinicEntry.parse(row, patients)));
+            (section == ClinicSection.doctors
+                    ? body['data']['doctors']
+                    : body['data'])
+                as List;
+        rows.addAll(batch.map((row) => ClinicEntry.parse(row, section)));
         final page = body['page'] as Map<String, dynamic>;
         if (page['hasMore'] == false) return rows;
         final next = int.parse(page['nextCursor'] as String);

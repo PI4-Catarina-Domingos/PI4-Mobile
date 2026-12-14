@@ -23,7 +23,7 @@ class ClinicApp extends StatefulWidget {
   State<ClinicApp> createState() => _ClinicAppState();
 }
 
-class _ClinicAppState extends State<ClinicApp> {
+class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
   ApiAuthRepository? auth;
   AuthSession? session;
   Timer? expiry;
@@ -37,6 +37,7 @@ class _ClinicAppState extends State<ClinicApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     try {
       auth = widget.repository ?? ApiAuthRepository(baseUrl: widget.baseUrl);
     } on ArgumentError {
@@ -45,7 +46,22 @@ class _ClinicAppState extends State<ClinicApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (session == null) return;
+    if (state == AppLifecycleState.resumed) {
+      unawaited(load(tab));
+    } else if (state == AppLifecycleState.paused) {
+      setState(() {
+        revision++;
+        records = null;
+        query = '';
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     expiry?.cancel();
     if (widget.repository == null) auth?.dispose();
     super.dispose();
@@ -113,7 +129,7 @@ class _ClinicAppState extends State<ClinicApp> {
     });
     try {
       final data = await ClinicRepository(auth!.apiClient)
-          .load(session!.token!, patients: index == 1);
+          .load(session!.token!, ClinicSection.values[index]);
       if (mounted && version == revision) setState(() => records = data);
     } on ApiTransportError catch (e) {
       if (!mounted || version != revision) return;
@@ -144,7 +160,7 @@ class _ClinicAppState extends State<ClinicApp> {
   );
 
   Widget directory() {
-    final patients = tab == 1;
+    final section = ClinicSection.values[tab];
     final rows = records
         ?.where(
           (r) => '${r.name} ${r.description}'.toLowerCase().contains(query),
@@ -153,7 +169,7 @@ class _ClinicAppState extends State<ClinicApp> {
     return Scaffold(
       appBar: AppBar(
         leading: const LaboratoryMark(),
-        title: Text(patients ? 'Pacientes' : 'Médicos'),
+        title: Text(section.label),
         actions: [
           IconButton(
             onPressed: () => load(tab),
@@ -171,11 +187,13 @@ class _ClinicAppState extends State<ClinicApp> {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(
-              patients
-                  ? 'Protótipo · Nomes por encomenda. Podem existir homónimos.'
-                  : 'Protótipo · Médicos associados à clínica',
-            ),
+            child: Text(switch (section) {
+              ClinicSection.patients =>
+                'Protótipo · Nomes por encomenda. Podem existir homónimos.',
+              ClinicSection.doctors =>
+                'Protótipo · Médicos associados à clínica',
+              ClinicSection.orders => 'Protótipo · Encomendas da clínica',
+            }),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -224,6 +242,10 @@ class _ClinicAppState extends State<ClinicApp> {
           NavigationDestination(
             icon: Icon(Icons.people_outline),
             label: 'Pacientes',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            label: 'Encomendas',
           ),
         ],
       ),

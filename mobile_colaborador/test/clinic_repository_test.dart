@@ -29,10 +29,23 @@ void main() {
       final repo = ClinicRepository(
         Pi4ApiClient(baseUrl: 'https://example.test/api/v1', client: client),
       );
-      final patients = await repo.load('synthetic', patients: true);
+      final patients = await repo.load('synthetic', ClinicSection.patients);
       expect(patients.map((p) => p.id), ['0', '1']);
     },
   );
+
+  test('clinic order projection excludes internal stages', () {
+    final row = ClinicEntry.parse({
+      'id': 'order',
+      'doctor': {'name': 'D'},
+      'patient': {'name': 'P'},
+      'workCount': 1,
+      'status': 'Novo',
+      'stages': ['Interna'],
+    }, ClinicSection.orders);
+    expect(row.description, contains('Novo'));
+    expect(row.description, isNot(contains('Interna')));
+  });
 
   for (final code in [401, 403, 503, 200]) {
     test('clinic handles HTTP $code without sample records', () async {
@@ -41,7 +54,7 @@ void main() {
         Pi4ApiClient(baseUrl: 'https://example.test/api/v1', client: client),
       );
       await expectLater(
-        repo.load('synthetic', patients: false),
+        repo.load('synthetic', ClinicSection.doctors),
         throwsA(isA<ApiTransportError>()),
       );
     });

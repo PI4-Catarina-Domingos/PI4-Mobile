@@ -1,4 +1,4 @@
-# Catarina Domingos · App do Colaborador
+# Catarina Domingos · Apps do Colaborador e da Clínica
 
 Aplicação Flutter/Android do colaborador integrada com a autenticação Django.
 
@@ -23,15 +23,13 @@ flutter run --dart-define=PI4_API_BASE_URL=http://10.0.2.2:8000/api/v1
 
 Sem `PI4_API_BASE_URL`, a entrada é recusada com uma mensagem explícita de configuração. A integração aceita HTTP apenas para hosts locais em builds debug. O token Mobile fica apenas em memória, expira ao fim de 30 minutos e não existe endpoint de renovação. O perfil consulta a sessão ao ser aberto, ao regressar ao primeiro plano e de dois em dois minutos enquanto permanece visível. A API não oferece sincronização incremental/cursor para esta identidade; cada consulta devolve o pequeno snapshot de sessão completo e a interface só redesenha os campos que mudaram.
 
-Na sessão API, o nome, email, perfil e permissões vêm do backend. As iniciais do avatar derivam dessa identidade. O separador Notificações mostra a indisponibilidade da integração até existir um endpoint próprio.
+Na sessão API, o nome, email, perfil e permissões vêm do backend. As iniciais do avatar derivam dessa identidade.
 
-## Sprint 4A
+## Operações do Colaborador
 
-O cliente HTTP de `lib/core/api_client.dart` serve a autenticação e a produção no mesmo endereço local em debug. Os pedidos Bearer recusam redirecionamentos. O token permanece em memória e a palavra-passe introduzida é limpa do formulário ao enviar o login. Uma resposta `401`, uma revogação detetada ou a hora de expiração devolve a app ao login. Um `403` da produção apresenta acesso negado e a app verifica se a sessão ainda pertence ao colaborador.
+O cliente HTTP de `lib/core/api_client.dart` recusa redirecionamentos de pedidos Bearer. Uma resposta 401, a revogação ou o fim da validade da sessão devolvem a app ao login. A app verifica `GET /api/v1/works/capabilities` antes de consultar filas, detalhe, histórico, notas, documentos e notificações. Na Neon development o módulo está desativado. Falhas de rede e de formato apresentam um erro recuperável.
 
-Início e Trabalhos consultam `GET /api/v1/works/capabilities`, conforme `PI4-Django/docs/OPERATIONAL-API.md`. A resposta atual `PRODUCTION_NOT_CONFIGURED` apresenta **Produção indisponível**. Se a API anunciar `available: true`, o repositório está preparado para consultar as primeiras páginas de `GET /works?assignee=me` e `GET /works?assignee=unassigned&status=AVAILABLE`. Só duas respostas válidas e vazias confirmam a ausência de trabalhos. Esses contratos de fila ainda dependem da camada operacional. Falhas de rede e de formato apresentam um estado de erro recuperável.
-
-Os cartões mostram apenas a projeção dos trabalhos recebidos. A timeline, o odontograma FDI, as secções de informação técnica, histórico e documentos e as ações de execução foram preparados em `lib/features/production/work_detail_components.dart`. Ficam fora da navegação normal até existirem endpoints autorizados de detalhe e comandos.
+O teste `python scripts/test-operational-postgres.py --android` em PI4-Django utiliza PostgreSQL isolado e cobre CLAIM, START, PAUSE, RESUME, COMPLETE e FORWARD. O dispositivo é selecionado com `PI4_ANDROID_DEVICE`.
 
 O login e os recursos Android usam o PNG original de `PI4-Web/1x/Logo_Lab_Catarina_Domingos.png`, identificado pelo SHA-256 `60b5b253e33964aa7b0ba9f57ccc4a359868653c1ad1b25a9217544a6c667c1e`. O launcher adaptativo e o splash usam o mesmo ficheiro em molduras nativas Android.
 
@@ -39,14 +37,14 @@ Para validar a app instalada com o Django local atualizado, usar `adb reverse tc
 
 Consulte [o relatório do Sprint 01](docs/SPRINT_01.md) para análise, mapeamento React → Flutter, decisões, limitações, testes e próximos passos.
 
-## Protótipo separado da Clínica
+## App Clínica
 
-Existe uma entrada isolada para explorar os fluxos de médicos e pacientes sem alterar a aplicação do Colaborador:
+O flavor `clinica` instala um pacote independente com sufixo `.clinica`. O flavor predefinido `colaborador` conserva o identificador existente.
 
 ```powershell
-flutter run --flavor clinica
+flutter run --flavor clinica --dart-define=PI4_API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
-O flavor `clinica` instala um pacote Android independente com o sufixo `.clinica`. O flavor predefinido `colaborador` conserva o identificador da aplicação existente.
+A app autentica o perfil CLINIC e permite consultar os médicos, as referências a pacientes por encomenda e as encomendas da própria clínica. Atualiza os dados ao regressar ao primeiro plano. Para testar com dados sintéticos, executar `python scripts/test-core-postgres.py --clinic` em PI4-Django com o emulador ativo e `PI4_ANDROID_DEVICE` definido.
 
-O protótipo inclui pesquisa, filtros de pacientes, fichas, formulário mínimo e odontograma interativo. Os registos são exemplos, os dados criados só ficam em memória e não existe ligação à API. Os campos do formulário, os dados das fichas e as regras clínicas têm de ser validados com a equipa antes de qualquer utilização real.
+O protótipo anterior com dados em memória e odontograma continua separado em `lib/clinic_prototype_main.dart`. As fichas clínicas independentes e o odontograma aguardam definição e persistência.
