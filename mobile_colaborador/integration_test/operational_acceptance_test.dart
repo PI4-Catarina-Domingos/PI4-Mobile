@@ -55,12 +55,49 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Etapa'), 'Prepar');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Nome na captura'),
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Nome na captura'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Filtros'),
+        -120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      if (find.text('Limpar filtros').evaluate().isEmpty) {
+        await tester.tap(find.text('Filtros'));
+        await tester.pumpAndSettle();
+      }
+      await center(tester, 'Limpar filtros');
       await tester.tap(find.text('Limpar filtros'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Nome na captura'));
+      await tester.scrollUntilVisible(
+        find.text('Nome na captura'),
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Nome na captura'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.text('Assumir etapa'), findsOneWidget);
@@ -73,8 +110,10 @@ void main() {
       );
       final collaboration = ApiCollaborationRepository(apiAuth.apiClient);
       final workId = await _findActiveWorkId(apiBaseUrl, session.token!);
+      await center(tester, 'Assumir etapa');
       await tester.tap(find.text('Assumir etapa'));
       await tester.pumpAndSettle();
+      await center(tester, 'Iniciar execução');
       await tester.tap(find.text('Iniciar execução'));
       await tester.pumpAndSettle();
       await collaboration.addNote(
@@ -130,6 +169,7 @@ void main() {
       expect((await apiAuth.refreshSession(session)).id, session.user.id);
       offlineAuth.dispose();
 
+      await center(tester, 'Pausar');
       await tester.tap(find.text('Pausar'));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -142,8 +182,10 @@ void main() {
         find.textContaining('Justificação: Aguardar validação sintética.'),
         findsOneWidget,
       );
+      await center(tester, 'Retomar execução');
       await tester.tap(find.text('Retomar execução'));
       await tester.pumpAndSettle();
+      await center(tester, 'Concluir etapa');
       await tester.tap(find.text('Concluir etapa'));
       await tester.pumpAndSettle();
 
@@ -154,6 +196,17 @@ void main() {
       await tester.tap(find.text('Entrar →'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Nome na captura'),
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nome na captura'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -183,11 +236,23 @@ void main() {
 
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Nome na captura'));
+      await tester.scrollUntilVisible(
+        find.text('Nome na captura'),
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Nome na captura'));
       await tester.pumpAndSettle();
+      await center(tester, 'Assumir etapa');
       await tester.tap(find.text('Assumir etapa'));
       await tester.pumpAndSettle();
+      await center(tester, 'Encaminhar');
       await tester.tap(find.text('Encaminhar'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, forwardUserId);
@@ -224,10 +289,18 @@ void main() {
 
       await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Terminar sessão'));
+      await tester.scrollUntilVisible(
+        find.text('Terminar sessão'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await center(tester, 'Terminar sessão');
       await tester.tap(find.text('Terminar sessão'));
       await tester.pumpAndSettle();
       expect(find.text('Entrar →'), findsOneWidget);
+      // The independent repository login has its own token. Logout revokes one session.
+      expect((await apiAuth.refreshSession(session)).id, session.user.id);
+      await apiAuth.logout(session);
       await expectLater(
         collaboration.notifications(session.token!),
         throwsA(CollaborationFailure.sessionExpired),
@@ -262,4 +335,11 @@ Future<String> _findActiveWorkId(String baseUrl, String token) async {
   } finally {
     repository.dispose();
   }
+}
+
+Future<void> center(WidgetTester tester, String label) async {
+  final finder = find.text(label);
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+  expect(finder.hitTestable(), findsOneWidget);
 }
