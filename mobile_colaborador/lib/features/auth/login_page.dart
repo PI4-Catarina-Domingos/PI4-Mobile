@@ -9,10 +9,12 @@ class LoginPage extends StatefulWidget {
     required this.onLogin,
     required this.demoMode,
     this.sessionNotice,
+    this.clinic = false,
   });
 
   final Future<void> Function(String email, String password) onLogin;
   final bool demoMode;
+  final bool clinic;
   final String? sessionNotice;
 
   @override
@@ -78,7 +80,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('App do Colaborador'),
+      title: Text(widget.clinic ? 'App da Clínica' : 'App do Colaborador'),
     ),
     body: SafeArea(
       child: PageBody(
@@ -104,6 +106,8 @@ class _LoginPageState extends State<LoginPage> {
                   Text(
                     widget.demoMode
                         ? 'Demonstração de colaborador'
+                        : widget.clinic
+                        ? 'Área da clínica'
                         : 'Área do colaborador',
                   ),
                   const SizedBox(height: 18),
