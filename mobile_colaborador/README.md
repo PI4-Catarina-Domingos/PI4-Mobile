@@ -27,7 +27,7 @@ Na sessão API, o nome, email, perfil e permissões vêm do backend. As iniciais
 
 ## Operações do Colaborador
 
-O cliente HTTP de `lib/core/api_client.dart` recusa redirecionamentos de pedidos Bearer. Uma resposta 401, a revogação ou o fim da validade da sessão devolvem a app ao login. O encaminhamento oferece apenas os destinatários elegíveis indicados pelo servidor. Notas e documentos percorrem todas as páginas. A app verifica `GET /api/v1/works/capabilities` antes de consultar filas, detalhe, histórico, notas, documentos e notificações. Na Neon development o módulo está desativado. Falhas de rede e de formato apresentam um erro recuperável.
+O cliente HTTP de `lib/core/api_client.dart` recusa redirecionamentos de pedidos Bearer. Uma resposta 401, a revogação ou o fim da validade da sessão devolvem a app ao login. O encaminhamento oferece apenas os destinatários elegíveis indicados pelo servidor. Notas e documentos percorrem todas as páginas. A app verifica `GET /api/v1/works/capabilities` antes de consultar filas, detalhe, histórico, notas, documentos e notificações. Na Neon development, o acesso exige a ativação do workflow na base e a elegibilidade individual atribuída pelo administrador. Falhas de rede e de formato apresentam um erro recuperável.
 
 O teste `python scripts/test-operational-postgres.py --android` em PI4-Django utiliza PostgreSQL isolado e cobre CLAIM, START, PAUSE, RESUME, COMPLETE e FORWARD. O dispositivo é selecionado com `PI4_ANDROID_DEVICE`.
 
