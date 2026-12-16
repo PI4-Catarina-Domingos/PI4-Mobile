@@ -47,6 +47,56 @@ void main() {
     expect(row.description, isNot(contains('Interna')));
   });
 
+  test(
+    'linked orders retain their public work list and reject the wrong order',
+    () async {
+      final client = MockClient((req) async {
+        expect(req.headers['authorization'], 'Bearer scoped');
+        final detail = {
+          'id': 'order',
+          'doctor': {'name': 'D'},
+          'patient': {'name': 'P'},
+          'status': 'Aceite',
+          'workCount': 1,
+          'works': [
+            {
+              'id': 'w',
+              'position': 1,
+              'typeName': 'Coroa',
+              'stages': ['Interna'],
+            },
+          ],
+        };
+        if (req.url.path.endsWith('/orders')) {
+          expect(req.url.queryParameters['patientId'], 'p1');
+          return http.Response(
+            jsonEncode({
+              'data': [detail],
+              'page': {'hasMore': false},
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'data': detail}), 200);
+      });
+      final repo = ClinicRepository(
+        Pi4ApiClient(baseUrl: 'https://example.test/api/v1', client: client),
+      );
+      final entries = await repo.load(
+        'scoped',
+        ClinicSection.orders,
+        patientId: 'p1',
+      );
+      final works = await repo.order('scoped', entries.single.id);
+      expect(works.last.name, 'Coroa');
+      expect(works.last.description, 'Trabalho 1');
+      await expectLater(
+        repo.order('scoped', 'other'),
+        throwsA(isA<ApiTransportError>()),
+      );
+    },
+  );
+
   for (final code in [401, 403, 503, 200]) {
     test('clinic handles HTTP $code without sample records', () async {
       final client = MockClient((req) async => http.Response('{}', code));

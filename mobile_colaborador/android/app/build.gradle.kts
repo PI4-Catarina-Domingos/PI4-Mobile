@@ -38,7 +38,7 @@ android {
         create("clinica") {
             dimension = "area"
             applicationIdSuffix = ".clinica"
-            manifestPlaceholders["appLabel"] = "Catarina Domingos — Clínica (protótipo)"
+            manifestPlaceholders["appLabel"] = "Catarina Domingos — Clínica"
         }
     }
 

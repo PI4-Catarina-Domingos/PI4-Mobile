@@ -24,11 +24,23 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 150));
     expect(find.text('Paciente A'), findsOneWidget);
     expect(find.text('Paciente B'), findsNothing);
-    await tester.tap(find.text('Encomendas').last);
+    if (const bool.fromEnvironment('PI4_TEST_REGISTRY')) {
+      await tester.tap(find.text('Fichas').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 150));
+      expect(find.text('Paciente B'), findsNothing);
+      await tester.tap(find.text('Paciente A'));
+    } else {
+      await tester.tap(find.text('Encomendas').last);
+    }
     await tester.pumpAndSettle(const Duration(milliseconds: 150));
     expect(find.text('Paciente A'), findsOneWidget);
     expect(find.text('Paciente B'), findsNothing);
     expect(find.textContaining('Novo'), findsOneWidget);
+    await tester.tap(find.text('Paciente A'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 150));
+    expect(find.text('Trabalho A'), findsOneWidget);
+    expect(find.text('Trabalho B'), findsNothing);
+    expect(find.text('Etapa interna'), findsNothing);
     await tester.tap(find.byTooltip('Terminar sessão'));
     await tester.pumpAndSettle();
     expect(find.text('Paciente A'), findsNothing);

@@ -33,6 +33,10 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
   int revision = 0;
   List<ClinicEntry>? records;
   String? error;
+  bool registryAvailable = false;
+  bool showingRecords = false;
+  String? orderId;
+  String? patientId;
 
   @override
   void initState() {
@@ -100,6 +104,8 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
       session = null;
       query = '';
       tab = 0;
+      registryAvailable = showingRecords = false;
+      orderId = patientId = null;
     });
   }
 
@@ -119,18 +125,46 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> load(int index) async {
+  Future<void> load(
+    int index, {
+    bool registered = false,
+    String? order,
+    String? patient,
+  }) async {
     final version = ++revision;
     setState(() {
       tab = index;
+      orderId = order;
+      patientId = patient;
+      showingRecords = registered;
       query = '';
       records = null;
       error = null;
     });
     try {
-      final data = await ClinicRepository(auth!.apiClient)
-          .load(session!.token!, ClinicSection.values[index]);
-      if (mounted && version == revision) setState(() => records = data);
+      final repo = ClinicRepository(auth!.apiClient);
+      final token = session!.token!;
+      final section = registered
+          ? ClinicSection.records
+          : ClinicSection.values[index];
+      final data = order != null
+          ? await repo.order(token, order)
+          : await repo.load(token, section, patientId: patient);
+      var available = registryAvailable;
+      if (section == ClinicSection.patients && order == null) {
+        try {
+          available = await repo.hasRegistry(token);
+        } on ApiTransportError catch (e) {
+          if (e.code == 'UNAUTHENTICATED') rethrow;
+          available = false;
+        }
+      }
+      if (mounted && version == revision) {
+        setState(() {
+          records = data;
+          registryAvailable = available;
+        });
+      }
     } on ApiTransportError catch (e) {
       if (!mounted || version != revision) return;
       if (e.code == 'UNAUTHENTICATED') {
@@ -144,7 +178,7 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Catarina Domingos — Clínica (protótipo)',
+    title: 'Catarina Domingos — Clínica',
     theme: atelierTheme(),
     home: auth == null
         ? Scaffold(body: Center(child: Text(notice!)))
@@ -160,7 +194,16 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
   );
 
   Widget directory() {
-    final section = ClinicSection.values[tab];
+    final section = showingRecords
+        ? ClinicSection.records
+        : ClinicSection.values[tab];
+    final detail = orderId != null;
+    void refresh() => load(
+      tab,
+      registered: showingRecords,
+      order: orderId,
+      patient: patientId,
+    );
     final rows = records
         ?.where(
           (r) => '${r.name} ${r.description}'.toLowerCase().contains(query),
@@ -168,11 +211,21 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        leading: const LaboratoryMark(),
-        title: Text(section.label),
+        leading: detail || patientId != null
+            ? BackButton(
+                onPressed: () {
+                  if (detail) {
+                    load(tab, patient: patientId);
+                  } else {
+                    load(1, registered: true);
+                  }
+                },
+              )
+            : const LaboratoryMark(),
+        title: Text(detail ? 'Encomenda' : section.label),
         actions: [
           IconButton(
-            onPressed: () => load(tab),
+            onPressed: refresh,
             tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
           ),
@@ -187,33 +240,44 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(switch (section) {
-              ClinicSection.patients =>
-                'Protótipo · Nomes por encomenda. Podem existir homónimos.',
-              ClinicSection.doctors =>
-                'Protótipo · Médicos associados à clínica',
-              ClinicSection.orders => 'Protótipo · Encomendas da clínica',
-            }),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              key: ValueKey(revision),
-              decoration: const InputDecoration(
-                hintText: 'Pesquisar',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (value) =>
-                  setState(() => query = value.trim().toLowerCase()),
+            child: Text(
+              detail
+                  ? 'Trabalhos da encomenda'
+                  : switch (section) {
+                      ClinicSection.records => 'Fichas ativas da clínica',
+                      ClinicSection.patients =>
+                        'Nomes por encomenda. Podem existir homónimos.',
+                      ClinicSection.doctors => 'Médicos associados à clínica',
+                      ClinicSection.orders => 'Encomendas da clínica',
+                    },
             ),
           ),
+          if (tab == 1 && registryAvailable && !detail)
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Por encomenda')),
+                ButtonSegment(value: true, label: Text('Fichas')),
+              ],
+              selected: {showingRecords},
+              onSelectionChanged: (v) => load(1, registered: v.single),
+            ),
+          if (!detail)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: ValueKey(revision),
+                decoration: const InputDecoration(
+                  hintText: 'Pesquisar',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) =>
+                    setState(() => query = value.trim().toLowerCase()),
+              ),
+            ),
           Expanded(
             child: error != null
                 ? Center(
-                    child: TextButton(
-                      onPressed: () => load(tab),
-                      child: Text(error!),
-                    ),
+                    child: TextButton(onPressed: refresh, child: Text(error!)),
                   )
                 : rows == null
                 ? const Center(child: CircularProgressIndicator())
@@ -223,6 +287,22 @@ class _ClinicAppState extends State<ClinicApp> with WidgetsBindingObserver {
                     itemCount: rows.length,
                     itemBuilder: (_, i) => Card(
                       child: ListTile(
+                        onTap: detail || section == ClinicSection.doctors
+                            ? null
+                            : () {
+                                if (section == ClinicSection.records) {
+                                  load(2, patient: rows[i].id);
+                                } else {
+                                  load(
+                                    tab,
+                                    order: rows[i].id,
+                                    patient: patientId,
+                                  );
+                                }
+                              },
+                        trailing: !detail && section != ClinicSection.doctors
+                            ? const Icon(Icons.chevron_right)
+                            : null,
                         title: Text(rows[i].name),
                         subtitle: Text(rows[i].description),
                       ),
