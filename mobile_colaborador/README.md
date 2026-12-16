@@ -27,7 +27,7 @@ Na sessão API, o nome, email, perfil e permissões vêm do backend. As iniciais
 
 ## Operações do Colaborador
 
-O cliente HTTP de `lib/core/api_client.dart` recusa redirecionamentos de pedidos Bearer. Uma resposta 401, a revogação ou o fim da validade da sessão devolvem a app ao login. A app verifica `GET /api/v1/works/capabilities` antes de consultar filas, detalhe, histórico, notas, documentos e notificações. Na Neon development o módulo está desativado. Falhas de rede e de formato apresentam um erro recuperável.
+O cliente HTTP de `lib/core/api_client.dart` recusa redirecionamentos de pedidos Bearer. Uma resposta 401, a revogação ou o fim da validade da sessão devolvem a app ao login. O encaminhamento oferece apenas os destinatários elegíveis indicados pelo servidor. Notas e documentos percorrem todas as páginas. A app verifica `GET /api/v1/works/capabilities` antes de consultar filas, detalhe, histórico, notas, documentos e notificações. Na Neon development o módulo está desativado. Falhas de rede e de formato apresentam um erro recuperável.
 
 O teste `python scripts/test-operational-postgres.py --android` em PI4-Django utiliza PostgreSQL isolado e cobre CLAIM, START, PAUSE, RESUME, COMPLETE e FORWARD. O dispositivo é selecionado com `PI4_ANDROID_DEVICE`.
 
@@ -45,6 +45,6 @@ O flavor `clinica` instala um pacote independente com sufixo `.clinica`. O flavo
 flutter run --flavor clinica --dart-define=PI4_API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
-A app autentica o perfil CLINIC e permite consultar os médicos, as referências a pacientes por encomenda e as encomendas da própria clínica. Atualiza os dados ao regressar ao primeiro plano. Para testar com dados sintéticos, executar `python scripts/test-core-postgres.py --clinic` em PI4-Django com o emulador ativo e `PI4_ANDROID_DEVICE` definido.
+A app autentica o perfil CLINIC e permite consultar os médicos, as referências a pacientes por encomenda e as encomendas da própria clínica. Na instalação OP-01 também pode consultar fichas ativas e abrir as encomendas ligadas por UUID. O detalhe inclui os trabalhos associados. Atualiza os dados ao regressar ao primeiro plano. Para testar com dados sintéticos, executar `python scripts/test-core-postgres.py --clinic` em PI4-Django com o emulador ativo e `PI4_ANDROID_DEVICE` definido.
 
-O protótipo anterior com dados em memória e odontograma continua separado em `lib/clinic_prototype_main.dart`. As fichas clínicas independentes e o odontograma aguardam definição e persistência.
+O protótipo anterior com dados em memória e odontograma continua separado em `lib/clinic_prototype_main.dart`. O odontograma continua sem persistência.

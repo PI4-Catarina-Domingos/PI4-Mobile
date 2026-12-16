@@ -159,7 +159,8 @@ void main() {
         throwsA(CollaborationFailure.notFound),
       );
       final offlineAuth = ApiAuthRepository(
-        baseUrl: 'http://10.0.2.2:1/api/v1',
+        // Exercise a refused connection on the device without involving the host bridge.
+        baseUrl: 'http://127.0.0.1:1/api/v1',
         requestTimeout: const Duration(seconds: 1),
       );
       await expectLater(
@@ -233,6 +234,10 @@ void main() {
       await tester.tap(find.text('Marcar todas como lidas'));
       await tester.pumpAndSettle();
       expect(find.text('0 por ler'), findsOneWidget);
+      expect(
+        (await collaboration.notifications(session.token!)).unreadCount,
+        0,
+      );
 
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
       await tester.pumpAndSettle();
@@ -255,7 +260,12 @@ void main() {
       await center(tester, 'Encaminhar');
       await tester.tap(find.text('Encaminhar'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, forwardUserId);
+      await tester.tap(find.text('Colaborador elegível'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.textContaining(forwardUserId.split('-').first).last,
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).last,
         'Transferência validada no ensaio Android.',
@@ -318,13 +328,19 @@ Future<String> _findActiveWorkId(String baseUrl, String token) async {
     final response = await repository.apiClient.send(
       'GET',
       'works',
-      query: {'assignee': 'unassigned', 'status': 'AVAILABLE', 'limit': '100'},
+      query: {
+        'assignee': 'unassigned',
+        'status': 'AVAILABLE',
+        'limit': '100',
+        'q': 'Nome na captura',
+      },
       token: token,
     );
     if (response.statusCode != 200) {
       throw StateError('Não foi possível consultar os trabalhos do ensaio.');
     }
-    final parsed = jsonDecode(response.body) as Map<String, dynamic>;
+    final parsed =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final data = parsed['data'];
     if (data is! List || data.isEmpty || data.first is! Map<String, dynamic>) {
       throw StateError('O trabalho sintético não aparece na fila atribuída.');

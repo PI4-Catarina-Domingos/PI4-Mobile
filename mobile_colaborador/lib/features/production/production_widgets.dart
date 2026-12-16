@@ -289,7 +289,9 @@ class ProductionWorkDetailView extends StatelessWidget {
                           : () => onCommand('START', current),
                       child: const Text('Iniciar execução'),
                     ),
-                  if (current.status == 'AVAILABLE' && ownsCurrent)
+                  if (current.status == 'AVAILABLE' &&
+                      ownsCurrent &&
+                      work.recipients.isNotEmpty)
                     OutlinedButton(
                       onPressed: commanding
                           ? null
@@ -414,6 +416,7 @@ class ProductionWorkDetailView extends StatelessWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -470,16 +473,28 @@ class ProductionWorkDetailView extends StatelessWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
           title: const Text('Encaminhar etapa'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              DropdownButtonFormField<String>(
+                isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'ID do colaborador elegível',
+                  labelText: 'Colaborador elegível',
                 ),
+                items: [
+                  for (final entry in detail!.recipients.entries)
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(
+                        '${entry.value} · ${entry.key.split('-').first}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
                 onChanged: (value) => setDialogState(() {
-                  assignee = value;
+                  assignee = value ?? '';
                   validationError = null;
                 }),
               ),

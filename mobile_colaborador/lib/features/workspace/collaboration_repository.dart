@@ -211,12 +211,32 @@ class ApiCollaborationRepository implements CollaborationRepository {
   static const maxDocumentBytes = 50 * 1024 * 1024;
   final Pi4ApiClient _api;
 
-  @override
-  Future<List<WorkNote>> notes(String token, String workId) async {
-    final body = await _get('works/$workId/notes', token);
-    try {
+  Future<List<dynamic>> _all(String path, String token) async {
+    final items = <dynamic>[];
+    var offset = 0;
+    while (true) {
+      final body = await _get(
+        path,
+        token,
+        query: {'limit': '100', 'cursor': '$offset'},
+      );
       final data = body['data'];
       if (data is! List) throw const FormatException();
+      items.addAll(data);
+      final page = body['page'] as Map<String, dynamic>?;
+      if (page == null || page['hasMore'] == false) return items;
+      final next = int.tryParse(page['nextCursor'] as String);
+      if (next == null || next <= offset || data.isEmpty) {
+        throw const FormatException();
+      }
+      offset = next;
+    }
+  }
+
+  @override
+  Future<List<WorkNote>> notes(String token, String workId) async {
+    try {
+      final data = await _all('works/$workId/notes', token);
       return List.unmodifiable(data.map(WorkNote.fromJson));
     } on FormatException {
       throw CollaborationFailure.communication;
@@ -238,10 +258,8 @@ class ApiCollaborationRepository implements CollaborationRepository {
 
   @override
   Future<List<WorkDocument>> documents(String token, String workId) async {
-    final body = await _get('works/$workId/documents', token);
     try {
-      final data = body['data'];
-      if (data is! List) throw const FormatException();
+      final data = await _all('works/$workId/documents', token);
       return List.unmodifiable(data.map(WorkDocument.fromJson));
     } on FormatException {
       throw CollaborationFailure.communication;

@@ -175,6 +175,7 @@ class ProductionWorkDetail {
     required this.revision,
     required this.stages,
     required this.events,
+    this.recipients = const {},
   });
 
   final String id;
@@ -183,6 +184,7 @@ class ProductionWorkDetail {
   final int revision;
   final List<ProductionStage> stages;
   final List<ProductionEvent> events;
+  final Map<String, String> recipients;
 
   factory ProductionWorkDetail.fromJson(
     Object? workValue,
@@ -226,6 +228,10 @@ class ProductionWorkDetail {
       revision: workValue['revision'] as int,
       stages: List.unmodifiable(stages),
       events: List.unmodifiable(eventsValue.map(ProductionEvent.fromJson)),
+      recipients: Map.unmodifiable({
+        for (final recipient in (workValue['recipients'] as List? ?? const []))
+          recipient['id'] as String: recipient['name'] as String,
+      }),
     );
   }
 }

@@ -384,7 +384,11 @@ class NotificationCenterState extends State<NotificationCenter>
     try {
       final result = await repository.notifications(token);
       if (mounted && requestRevision == _loadRevision) {
-        setState(() => _page = result);
+        setState(() {
+          _page = result;
+          _error = null;
+          _loadingMore = false;
+        });
       }
     } on CollaborationFailure catch (failure) {
       if (!mounted || requestRevision != _loadRevision) return;
@@ -442,6 +446,7 @@ class NotificationCenterState extends State<NotificationCenter>
     setState(() => _mutating = true);
     try {
       await repository.markNotificationRead(token, item.id);
+      if (!mounted) return;
       await refresh(showLoading: false);
       if (mounted) widget.onOpenWork(item.workId);
     } on CollaborationFailure catch (failure) {
@@ -462,6 +467,7 @@ class NotificationCenterState extends State<NotificationCenter>
     setState(() => _mutating = true);
     try {
       await repository.markAllNotificationsRead(token);
+      if (!mounted) return;
       await refresh(showLoading: false);
     } on CollaborationFailure catch (failure) {
       if (!mounted) return;
@@ -519,7 +525,7 @@ class NotificationCenterState extends State<NotificationCenter>
                       ),
                     ],
                   ),
-                  if (_loading) const LinearProgressIndicator(),
+                  if (_loading || _mutating) const LinearProgressIndicator(),
                   if (_error != null) ...[
                     Text(_error!, style: const TextStyle(color: Colors.red)),
                     TextButton(
