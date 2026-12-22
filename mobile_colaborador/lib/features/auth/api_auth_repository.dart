@@ -76,6 +76,10 @@ class ApiAuthRepository implements AuthRepository {
       );
     }
 
+    return validateToken(token);
+  }
+
+  Future<AuthIdentity> validateToken(String token) async {
     final response = await _send(
       apiClient.send('GET', 'auth/mobile/session', token: token),
     );
@@ -125,7 +129,7 @@ class ApiAuthRepository implements AuthRepository {
     }
     if (response.statusCode == 403) {
       return AuthException(
-        'Esta conta não tem acesso ao perfil de Colaborador.',
+        'Esta conta não tem acesso à aplicação.',
         code: code ?? 'FORBIDDEN',
       );
     }

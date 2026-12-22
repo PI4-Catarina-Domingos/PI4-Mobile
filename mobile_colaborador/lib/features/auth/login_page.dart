@@ -83,96 +83,103 @@ class _LoginPageState extends State<LoginPage> {
       title: Text(widget.clinic ? 'App da Clínica' : 'App do Colaborador'),
     ),
     body: SafeArea(
-      child: PageBody(
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Image.asset(
-              'assets/brand/laboratory_logo.png',
-              width: 116,
-              height: 90,
-              fit: BoxFit.contain,
-              semanticLabel: 'Laboratório Catarina Domingos',
-            ),
-          ),
-          const SizedBox(height: 18),
-          Panel(
-            title: recovery ? 'Recuperar' : 'Entrar',
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.demoMode
-                        ? 'Demonstração de colaborador'
-                        : widget.clinic
-                        ? 'Área da clínica'
-                        : 'Área do colaborador',
-                  ),
-                  const SizedBox(height: 18),
-                  TextField(
-                    controller: email,
-                    enabled: !submitting,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
-                    textInputAction: TextInputAction.next,
-                  ),
-                  if (!recovery) ...[
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: password,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      enabled: !submitting,
-                      decoration: const InputDecoration(
-                        labelText: 'Palavra-passe',
-                      ),
-                      onSubmitted: (_) => submit(),
-                    ),
-                  ],
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(error!),
-                    ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: submitting ? null : submit,
-                    child: submitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(recovery ? 'Enviar instruções' : 'Entrar →'),
-                  ),
-                  if (widget.demoMode)
-                    TextButton(
-                      onPressed: submitting
-                          ? null
-                          : () => setState(() {
-                              recovery = !recovery;
-                              error = null;
-                            }),
-                      child: Text(
-                        recovery
-                            ? 'Voltar ao login'
-                            : 'Recuperar palavra-passe',
-                      ),
-                    ),
-                  Text(
-                    widget.demoMode
-                        ? 'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.'
-                        : 'A sessão é mantida apenas enquanto a aplicação está aberta.',
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 510),
+          child: PageBody(
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Image.asset(
+                  'assets/brand/laboratory_logo.png',
+                  width: 116,
+                  height: 90,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Laboratório Catarina Domingos',
+                ),
               ),
-            ),
+              const SizedBox(height: 18),
+              Panel(
+                title: recovery ? 'Recuperar' : 'Entrar',
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        widget.demoMode
+                            ? 'Demonstração de colaborador'
+                            : widget.clinic
+                            ? 'Área da clínica'
+                            : 'Área do colaborador',
+                      ),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: email,
+                        enabled: !submitting,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(labelText: 'Email'),
+                        textInputAction: TextInputAction.next,
+                      ),
+                      if (!recovery) ...[
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: password,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          enabled: !submitting,
+                          decoration: const InputDecoration(
+                            labelText: 'Palavra-passe',
+                          ),
+                          onSubmitted: (_) => submit(),
+                        ),
+                      ],
+                      if (error != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(error!),
+                        ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: submitting ? null : submit,
+                        child: submitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(recovery ? 'Enviar instruções' : 'Entrar →'),
+                      ),
+                      if (widget.demoMode)
+                        TextButton(
+                          onPressed: submitting
+                              ? null
+                              : () => setState(() {
+                                  recovery = !recovery;
+                                  error = null;
+                                }),
+                          child: Text(
+                            recovery
+                                ? 'Voltar ao login'
+                                : 'Recuperar palavra-passe',
+                          ),
+                        ),
+                      Text(
+                        widget.demoMode
+                            ? 'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.'
+                            : 'A sessão é protegida neste dispositivo e validada ao abrir.',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     ),
   );

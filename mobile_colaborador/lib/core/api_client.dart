@@ -11,7 +11,57 @@ class ApiTransportError implements Exception {
   final String message;
 }
 
+abstract interface class OperationJournal {
+  Future<http.Response> track(
+    String token,
+    String work,
+    String action,
+    int? revision,
+    Future<http.Response> Function(String key) submit,
+  );
+}
+
 class Pi4ApiClient {
+  OperationJournal? journal;
+  String get origin => _baseUri.toString();
+  Future<http.Response> _dispatch(
+    http.BaseRequest request,
+    String path,
+    String? token, [
+    Map<String, Object?>? body,
+  ]) async {
+    Future<http.Response> send([String? key]) {
+      if (key != null) request.headers['Idempotency-Key'] = key;
+      return _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_requestTimeout);
+    }
+
+    final parts = path.split('/');
+    final tracker = journal;
+    if (tracker != null &&
+        request.method == 'POST' &&
+        token != null &&
+        parts.length == 3 &&
+        parts.first == 'works' &&
+        const {
+          'execution-commands',
+          'notes',
+          'documents',
+        }.contains(parts.last)) {
+      return tracker.track(
+        token,
+        parts[1],
+        body?['action'] as String? ??
+            (parts.last == 'notes' ? 'NOTE' : 'DOCUMENT'),
+        body?['expectedRevision'] as int?,
+        send,
+      );
+    }
+    return send();
+  }
+
   Pi4ApiClient({
     required String baseUrl,
     http.Client? client,
@@ -64,10 +114,7 @@ class Pi4ApiClient {
       request.body = jsonEncode(data);
     }
     try {
-      return await _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(_requestTimeout);
+      return await _dispatch(request, path, token, data);
     } on TimeoutException {
       throw const ApiTransportError(
         'REQUEST_TIMEOUT',
@@ -98,10 +145,7 @@ class Pi4ApiClient {
         http.MultipartFile.fromBytes(fieldName, bytes, filename: fileName),
       );
     try {
-      return await _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(_requestTimeout);
+      return await _dispatch(request, path, token);
     } on TimeoutException {
       throw const ApiTransportError(
         'REQUEST_TIMEOUT',
