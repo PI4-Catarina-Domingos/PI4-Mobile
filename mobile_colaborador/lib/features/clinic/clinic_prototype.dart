@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/fdi_odontogram.dart';
 import '../../core/theme.dart';
 
 class ClinicPrototypeApp extends StatelessWidget {
@@ -428,45 +429,10 @@ class _OdontogramPage extends StatefulWidget {
 
 class _OdontogramPageState extends State<_OdontogramPage> {
   final Set<int> _selectedTeeth = {};
+  FdiDentition _dentition = FdiDentition.permanent;
 
   @override
   Widget build(BuildContext context) {
-    const upper = [
-      18,
-      17,
-      16,
-      15,
-      14,
-      13,
-      12,
-      11,
-      21,
-      22,
-      23,
-      24,
-      25,
-      26,
-      27,
-      28,
-    ];
-    const lower = [
-      48,
-      47,
-      46,
-      45,
-      44,
-      43,
-      42,
-      41,
-      31,
-      32,
-      33,
-      34,
-      35,
-      36,
-      37,
-      38,
-    ];
     final selectedTeeth = _selectedTeeth.toList()..sort();
     return Scaffold(
       appBar: AppBar(title: const Text('Odontograma')),
@@ -481,22 +447,46 @@ class _OdontogramPageState extends State<_OdontogramPage> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Seleciona dentes para demonstrar a interação. '
-            'A seleção não é guardada.',
+            'Pré-visualização FDI sujeita a validação clínica. '
+            'Os lados referem-se ao paciente. A seleção não é guardada.',
             style: TextStyle(color: muted),
           ),
-          const SizedBox(height: 20),
-          const Text('MAXILAR', textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          _ToothRow(teeth: upper, selected: _selectedTeeth, onTap: _toggle),
-          const Divider(height: 32),
-          const Text('MANDÍBULA', textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          _ToothRow(teeth: lower, selected: _selectedTeeth, onTap: _toggle),
-          const SizedBox(height: 24),
-          Text(
-            'Dentes selecionados: ${selectedTeeth.isEmpty ? 'nenhum' : selectedTeeth}',
-            textAlign: TextAlign.center,
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final option in FdiDentition.values)
+                ChoiceChip(
+                  label: Text(option.label),
+                  selected: option == _dentition,
+                  onSelected: (value) {
+                    if (value) {
+                      setState(() {
+                        _dentition = option;
+                        _selectedTeeth.clear();
+                      });
+                    }
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Dentes selecionados: ${selectedTeeth.isEmpty ? 'nenhum' : selectedTeeth}',
+            ),
+          ),
+          TextButton(
+            onPressed: _selectedTeeth.isEmpty
+                ? null
+                : () => setState(_selectedTeeth.clear),
+            child: const Text('Limpar seleção'),
+          ),
+          FdiOdontogram(
+            dentition: _dentition,
+            selected: _selectedTeeth,
+            onToggle: _toggle,
           ),
         ],
       ),
@@ -508,47 +498,6 @@ class _OdontogramPageState extends State<_OdontogramPage> {
       if (!_selectedTeeth.add(tooth)) _selectedTeeth.remove(tooth);
     });
   }
-}
-
-class _ToothRow extends StatelessWidget {
-  const _ToothRow({
-    required this.teeth,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final List<int> teeth;
-  final Set<int> selected;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.center,
-    spacing: 4,
-    runSpacing: 8,
-    children: [
-      for (final tooth in teeth)
-        SizedBox(
-          width: 40,
-          height: 48,
-          child: Tooltip(
-            message: 'Dente $tooth',
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(40, 48),
-                backgroundColor: selected.contains(tooth) ? gold : Colors.white,
-              ),
-              onPressed: () => onTap(tooth),
-              child: Text(
-                '$tooth',
-                style: const TextStyle(fontSize: 10, color: ink),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
 }
 
 class _PatientRegistrationPage extends StatefulWidget {

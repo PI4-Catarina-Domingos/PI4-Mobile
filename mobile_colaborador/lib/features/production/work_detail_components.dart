@@ -40,46 +40,6 @@ class StageTimeline extends StatelessWidget {
   );
 }
 
-class FdiOdontogram extends StatelessWidget {
-  const FdiOdontogram({super.key, required this.rows});
-
-  final List<List<({String fdi, bool marked})>> rows;
-
-  @override
-  Widget build(BuildContext context) => Panel(
-    title: 'Odontograma',
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final row in rows)
-            Row(
-              children: [
-                for (final tooth in row)
-                  Semantics(
-                    label: 'Dente ${tooth.fdi}',
-                    selected: tooth.marked,
-                    excludeSemantics: true,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Chip(
-                        label: Text(tooth.fdi),
-                        backgroundColor: tooth.marked
-                            ? const Color(0xfff1ebdf)
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
 class WorkExecutionActions extends StatelessWidget {
   const WorkExecutionActions({super.key, required this.actions});
 
