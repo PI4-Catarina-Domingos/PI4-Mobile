@@ -53,6 +53,10 @@ A app autentica o perfil CLINIC e permite consultar os médicos, as referências
 
 Os avisos de mudança de estado são locais e surgem após sincronização. A clínica só consulta os dados autorizados pela API. O protótipo com odontograma continua separado em `lib/clinic_prototype_main.dart`. A referência para integração futura exige UUID de ficha, encomenda e trabalho. Um nome histórico nunca cria uma ligação clínica. O odontograma ainda não tem persistência.
 
+## Documentos privados
+
+O Colaborador elegível consulta os documentos internos da API. A seleção de um ficheiro limita a leitura a 50 MiB e a aplicação pede a limpeza dos temporários do seletor após o envio ou cancelamento e ao terminar sessão. A API valida o conteúdo e a integridade. O cliente confirma o tipo e o tamanho antes de abrir o seletor de destino. Documentos exportados voluntariamente para fora da aplicação ficam nesse destino após o logout. Usar apenas os locais autorizados pelo responsável pelo tratamento.
+
 ## Pré-visualização do odontograma
 
 Para validar a interação com dados sintéticos, executar `flutter run --flavor clinica -t lib/clinic_prototype_main.dart` num emulador de teste. Abrir **Pacientes**, selecionar uma ficha de demonstração e escolher **Abrir odontograma**. Alternar entre permanente e decídua, selecionar dentes individualmente ou limpar a seleção. A troca de dentição e a saída da página eliminam a seleção.

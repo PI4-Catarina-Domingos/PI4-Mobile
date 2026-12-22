@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'core/theme.dart';
@@ -267,6 +268,8 @@ class _SessionAppState extends State<SessionApp> {
       await Future.wait([
         if (_vault != null) _vault!.erase(discardScope: _pendingScope),
         if (sync != null) sync.store.destroy(),
+        if (_vault != null && _role == AccountRole.collaborator)
+          FilePicker.clearTemporaryFiles(),
       ]);
       _pendingScope = null;
     } on Object {
