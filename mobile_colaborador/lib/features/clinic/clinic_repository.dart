@@ -14,7 +14,19 @@ enum ClinicSection {
 }
 
 class ClinicEntry {
-  const ClinicEntry(this.id, this.name, this.description);
+  const ClinicEntry(
+    this.id,
+    this.name,
+    this.description, {
+    this.doctor,
+    this.status,
+    this.createdAt,
+    this.patientId,
+    this.workCount,
+  });
+  final String? doctor, status, patientId;
+  final DateTime? createdAt;
+  final int? workCount;
 
   final String id;
   final String name;
@@ -34,6 +46,11 @@ class ClinicEntry {
         id,
         name,
         '$doctor · $status · Trabalhos ($count)\n$id',
+        doctor: doctor,
+        status: status,
+        createdAt: DateTime.tryParse(row['createdAt'] ?? ''),
+        patientId: row['patient']['id'],
+        workCount: count,
       );
     }
     final name = row['name'] as String;
@@ -44,13 +61,50 @@ class ClinicEntry {
     final description = section == ClinicSection.patients
         ? 'Encomenda ${row['orderId'] as String}'
         : '${row['specialty'] as String} · ${row['licenseNumber'] as String}';
-    return ClinicEntry(id, name, description);
+    return ClinicEntry(
+      id,
+      name,
+      description,
+      createdAt: DateTime.tryParse(row['createdAt'] ?? ''),
+    );
   }
 }
 
 class ClinicRepository {
   ClinicRepository(this.client);
   final Pi4ApiClient client;
+
+  Future<ClinicOverview> overview(String token, String clinicId) async {
+    final results = await Future.wait([
+      _get(token, 'clinics/$clinicId'),
+      _get(token, 'clinics/reports', query: {'clinicId': clinicId}),
+    ]);
+    final clinic = results.first['data'];
+    final summary = results.last['data']['summary'];
+    if (clinic['id'] != clinicId ||
+        summary is! List ||
+        summary.length != 1 ||
+        summary.single['clinicId'] != clinicId) {
+      throw const FormatException();
+    }
+    return ClinicOverview(clinic, summary.single);
+  }
+
+  Future<Map<String, dynamic>> person(
+    String token,
+    ClinicSection section,
+    String id,
+  ) async {
+    if (section != ClinicSection.doctors && section != ClinicSection.records)
+      throw const FormatException();
+    final body = await _get(token, '${section.path}/$id');
+    final item = section == ClinicSection.doctors
+        ? body['data']['doctor']
+        : body['data'];
+    if (item['id'] != id || item['active'] != true)
+      throw const FormatException();
+    return item as Map<String, dynamic>;
+  }
 
   Future<bool> hasRegistry(String token) async {
     final body = await _get(token, 'operations/capabilities');
@@ -90,7 +144,9 @@ class ClinicRepository {
     try {
       final order = body['data'] as Map<String, dynamic>;
       final works = order['works'] as List;
-      if (order['id'] != id || order['workCount'] != works.length) {
+      if (order['id'] != id ||
+          order['workCount'] != works.length ||
+          works.any((w) => w['orderId'] != null && w['orderId'] != id)) {
         throw const FormatException();
       }
       return [
@@ -115,7 +171,7 @@ class ClinicRepository {
     ClinicSection section, {
     String? patientId,
   }) async {
-    final rows = <ClinicEntry>[];
+    final rows = <String, ClinicEntry>{};
     var cursor = 0;
     while (true) {
       final body = await _get(
@@ -134,9 +190,12 @@ class ClinicRepository {
                     ? body['data']['doctors']
                     : body['data'])
                 as List;
-        rows.addAll(batch.map((row) => ClinicEntry.parse(row, section)));
+        for (final row in batch) {
+          final item = ClinicEntry.parse(row, section);
+          rows[item.id] = item;
+        }
         final page = body['page'] as Map<String, dynamic>;
-        if (page['hasMore'] == false) return rows;
+        if (page['hasMore'] == false) return rows.values.toList();
         final next = int.parse(page['nextCursor'] as String);
         if (next <= cursor || batch.isEmpty) throw const FormatException();
         cursor = next;
@@ -148,4 +207,9 @@ class ClinicRepository {
       }
     }
   }
+}
+
+class ClinicOverview {
+  const ClinicOverview(this.profile, this.summary);
+  final Map<String, dynamic> profile, summary;
 }
