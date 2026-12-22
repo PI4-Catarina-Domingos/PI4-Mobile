@@ -345,7 +345,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.notifications_outlined),
-          title: Text('${e.value} · ${e.key.toString().substring(0, 8)}'),
+          title: Text('${e.value} · ${e.key.toString().characters.take(8)}'),
           onTap: () => _open(e.key),
         ),
       const SectionTitle('Encomendas recentes'),

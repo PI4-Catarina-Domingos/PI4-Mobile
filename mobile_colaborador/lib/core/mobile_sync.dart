@@ -32,6 +32,43 @@ class Snapshot {
     for (int i = 0; records.containsKey('$i'); i++) records['$i']!,
   ], records['state'] ?? {});
 
+  // Keep the offline schema independent from future extensions to the API.
+  // Never save free text, clinical detail or entire nested JSON objects.
+  static Json _project(Json row, {required bool clinic}) {
+    final id = row['id'];
+    final status = row['status'];
+    const orders = {
+      'Novo',
+      'Por aceitar',
+      'Aceite',
+      'Em processamento',
+      'Concluído',
+    };
+    const executions = {'AVAILABLE', 'IN_PROGRESS', 'PAUSED', 'COMPLETED'};
+    if (id is! String ||
+        id.isEmpty ||
+        !(clinic ? orders : executions).contains(status)) {
+      throw const FormatException();
+    }
+    return {
+      'id': id,
+      'status': status,
+      if (clinic) ...{
+        if (row['createdAt'] != null)
+          'createdAt': DateTime.parse(row['createdAt'])
+              .toUtc()
+              .toIso8601String(),
+        if (row['workCount'] is int) 'workCount': row['workCount'],
+      } else ...{
+        if (row['revision'] is int) 'revision': row['revision'],
+        if (row['mine'] is bool) 'mine': row['mine'],
+        if (row['executionId'] is String &&
+            Uuid.isValidUUID(fromString: row['executionId']))
+          'executionId': row['executionId'],
+      },
+    };
+  }
+
   Future<Snapshot> update(
     Future<Json> Function(Json) fetch, {
     required bool clinic,
@@ -58,12 +95,22 @@ class Snapshot {
           received == state['cursor']) {
         return Snapshot(pages, {...state, 'at': at});
       }
-      final values = <String, Json>{
-        for (final v in (old?['rows'] as List? ?? []).cast<Json>()) v['id']: v,
-        for (final v in (data['changes'] as List).cast<Json>()) v['id']: v,
-      };
       final ids = (data['ids'] as List).cast<String>();
       final versions = data['versions'] as Json;
+      final known = old?['versions'] as Json? ?? {};
+      final values = <String, Json>{
+        for (final v in (old?['rows'] as List? ?? []).cast<Json>())
+          if (known[v['id']] == versions[v['id']]) v['id']: v,
+      };
+      final updates = <String>{};
+      for (final changed in (data['changes'] as List).cast<Json>()) {
+        final id = changed['id'];
+        if (id is! String || !ids.contains(id) || !updates.add(id)) {
+          throw const FormatException();
+        }
+        values[id] = changed;
+      }
+      if (ids.length != versions.length) throw const FormatException();
       for (final id in ids) {
         if (!seen.add(id) ||
             !values.containsKey(id) ||
@@ -73,7 +120,7 @@ class Snapshot {
       }
       collected.add({
         'versions': versions,
-        'rows': [for (final id in ids) values[id]],
+        'rows': [for (final id in ids) _project(values[id]!, clinic: clinic)],
       });
       final next = data['next'] as int?;
       if (next == null) {
