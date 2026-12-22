@@ -34,8 +34,10 @@ void main() {
       }
 
       await tester.pumpWidget(const CollaboratorApp());
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, testEmail);
       await tester.enterText(find.byType(TextField).last, testPassword);
+      await tester.ensureVisible(find.text('Entrar →'));
       await tester.tap(find.text('Entrar →'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.textContaining('Olá,'), findsOneWidget);
@@ -192,10 +194,9 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const CollaboratorApp());
-      await tester.enterText(find.byType(TextField).first, testEmail);
-      await tester.enterText(find.byType(TextField).last, testPassword);
-      await tester.tap(find.text('Entrar →'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle(const Duration(milliseconds: 150));
+      expect(find.textContaining('Olá,'), findsOneWidget);
+      expect(find.text('Entrar →'), findsNothing);
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(

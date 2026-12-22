@@ -347,14 +347,24 @@ class NotificationCenterState extends State<NotificationCenter>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(refresh());
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      unawaited(refresh(showLoading: false));
-    });
+    _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(refresh(showLoading: false)),
+    );
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(refresh());
+    _timer?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _schedule();
+      unawaited(refresh());
+    }
   }
 
   @override

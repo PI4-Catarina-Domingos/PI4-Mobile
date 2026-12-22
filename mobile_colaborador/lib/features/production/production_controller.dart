@@ -182,24 +182,34 @@ class ProductionController extends ChangeNotifier {
     }
   }
 
-  Future<void> openWork(String workId) async {
+  int _loadVersion = 0;
+  Future<void> reloadOpen() async {
+    final id = _selectedWorkId;
+    if (id != null && !_commanding && !_detailLoading)
+      await openWork(id, silent: true);
+  }
+
+  Future<void> openWork(String workId, {bool silent = false}) async {
+    final version = ++_loadVersion;
     final productionRepository = repository;
     final accessToken = token;
     _selectedWorkId = workId;
-    _detail = null;
+    if (!silent) _detail = null;
     _detailError = null;
     if (productionRepository == null || accessToken == null) {
       _detailError = 'A produção não está disponível nesta sessão.';
       notifyListeners();
       return;
     }
-    _detailLoading = true;
+    _detailLoading = !silent;
     notifyListeners();
     try {
       final result = await productionRepository.work(accessToken, workId);
-      if (!_disposed && _selectedWorkId == workId) _detail = result;
+      if (!_disposed && version == _loadVersion && _selectedWorkId == workId)
+        _detail = result;
     } on ProductionFailure catch (failure) {
-      if (_disposed) return;
+      if (_disposed || version != _loadVersion) return;
+      _detail = null;
       _detailError = switch (failure) {
         ProductionFailure.sessionExpired => 'A sessão expirou ou foi revogada.',
         ProductionFailure.accessDenied || ProductionFailure.notFound =>
@@ -212,12 +222,14 @@ class ProductionController extends ChangeNotifier {
       };
       _handleFailure(failure);
     } finally {
-      _detailLoading = false;
+      if (version == _loadVersion) _detailLoading = false;
       if (!_disposed) notifyListeners();
     }
   }
 
   void closeWork() {
+    _loadVersion++;
+    _detailLoading = false;
     _selectedWorkId = null;
     _detail = null;
     _detailError = null;
@@ -237,6 +249,7 @@ class ProductionController extends ChangeNotifier {
     if (productionRepository == null || accessToken == null || workId == null) {
       return ProductionFailure.communication;
     }
+    if (_commanding) return ProductionFailure.conflict;
     _commanding = true;
     notifyListeners();
     final body = <String, Object?>{
@@ -255,7 +268,7 @@ class ProductionController extends ChangeNotifier {
     } finally {
       _commanding = false;
     }
-    if (_disposed) return failure;
+    if (_disposed || _selectedWorkId != workId) return failure;
     if (failure == null || failure == ProductionFailure.conflict) {
       await openWork(workId);
       await refresh(showLoading: false);

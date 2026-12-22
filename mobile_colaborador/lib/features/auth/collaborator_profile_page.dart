@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../core/sync_view.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
@@ -12,6 +14,7 @@ class CollaboratorProfilePage extends StatefulWidget {
     required this.authRepository,
     required this.onSessionUpdated,
     required this.onLogout,
+    this.onReview,
     this.onSessionRejected,
   });
 
@@ -21,6 +24,7 @@ class CollaboratorProfilePage extends StatefulWidget {
   final AuthRepository authRepository;
   final ValueChanged<AuthSession> onSessionUpdated;
   final Future<void> Function() onLogout;
+  final ValueChanged<String>? onReview;
   final ValueChanged<String>? onSessionRejected;
 
   @override
@@ -301,6 +305,7 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
                 ),
               ),
             ),
+          SyncView(settings: true, onReview: widget.onReview),
           OutlinedButton.icon(
             onPressed: () => unawaited(widget.onLogout()),
             icon: const Icon(Icons.logout),

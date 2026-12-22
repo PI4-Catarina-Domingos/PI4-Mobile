@@ -43,6 +43,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (System.getenv("PI4_TEST_PACKAGE") == "1") {
+                applicationIdSuffix = ".acceptance"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

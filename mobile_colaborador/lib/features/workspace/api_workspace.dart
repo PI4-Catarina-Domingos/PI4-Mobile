@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/mobile_sync.dart';
+import '../../core/sync_view.dart';
 import '../auth/api_auth_repository.dart';
 import '../auth/auth_session.dart';
 import '../auth/collaborator_profile_page.dart';
@@ -63,6 +65,61 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   String _stageFilter = '';
   String _sort = 'id';
   bool _checkingDenied = false;
+  MobileSync? _sync;
+  int _completed = 0;
+  NotificationPage? _alerts;
+  WorkspaceTab _back = WorkspaceTab.works;
+  int _alertsVersion = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final engine = SyncScope.of(context);
+    _sync = engine;
+    if (engine == null) return;
+    _timer?.cancel();
+    if (engine.completed != _completed) {
+      _completed = engine.completed;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_refreshLive());
+      });
+    }
+  }
+
+  Future<void> _refreshLive() async {
+    await _production.refresh(showLoading: false);
+    if (!mounted) return;
+    if (!{
+      ProductionStatus.available,
+      ProductionStatus.empty,
+    }.contains(_production.status)) {
+      setState(() => _alerts = null);
+      if (_production.status == ProductionStatus.accessDenied ||
+          _production.status == ProductionStatus.unavailable) {
+        _production.closeWork();
+      }
+      return;
+    }
+    await Future.wait([_production.reloadOpen(), _recent()]);
+  }
+
+  Future<void> _recent() async {
+    final version = ++_alertsVersion;
+    if (_sync == null || _collaboration == null || widget.session.token == null)
+      return;
+    try {
+      final result = await _collaboration!.notifications(widget.session.token!);
+      if (mounted && version == _alertsVersion)
+        setState(() => _alerts = result);
+    } on CollaborationFailure catch (e) {
+      if (!mounted) return;
+      if (e == CollaborationFailure.sessionExpired)
+        widget.onSessionRejected('A sessão expirou.');
+      else if (version == _alertsVersion)
+        setState(() => _alerts = null);
+    }
+  }
 
   @override
   void initState() {
@@ -98,6 +155,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   }
 
   void _startPolling() {
+    if (_sync != null) return;
     _timer = Timer.periodic(
       CollaboratorProfilePage.refreshInterval,
       (_) => unawaited(_production.refresh(showLoading: false)),
@@ -129,6 +187,9 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   }
 
   void _select(WorkspaceTab tab) {
+    if (tab != WorkspaceTab.works || _tab == WorkspaceTab.works)
+      _production.closeWork();
+    if (_tab == WorkspaceTab.notifications && tab != _tab) unawaited(_recent());
     setState(() => _tab = tab);
     if (tab == WorkspaceTab.works) unawaited(_production.refresh());
     if (tab == WorkspaceTab.notifications) {
@@ -179,6 +240,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   }
 
   void _openNotificationWork(String workId) {
+    _back = _tab;
     setState(() => _tab = WorkspaceTab.works);
     unawaited(_production.openWork(workId));
   }
@@ -195,6 +257,75 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
     super.dispose();
   }
 
+  void _backFromWork() {
+    _production.closeWork();
+    if (_back != WorkspaceTab.works) _select(_back);
+    _back = WorkspaceTab.works;
+  }
+
+  List<Widget> _overview() {
+    final engine = _sync;
+    if (engine == null) return [_statusCard()];
+    final rows = engine.rows;
+    final active = rows.where((r) => r['status'] == 'IN_PROGRESS');
+    final mine = rows.where(
+      (r) => r['mine'] == true && r['status'] != 'COMPLETED',
+    );
+    final ready = rows.where((r) => r['mine'] == false);
+    final alerts = _alerts;
+    return [
+      Text(widget.session.user.email, style: const TextStyle(color: muted)),
+      const SyncView(),
+      if (engine.last != null &&
+          !{
+            ProductionStatus.accessDenied,
+            ProductionStatus.unavailable,
+          }.contains(_production.status))
+        DashboardFigures({
+          'Atribuídos': mine.length,
+          'Disponíveis': ready.length,
+          'Em execução': active.length,
+          'Concluídos': rows.where((r) => r['status'] == 'COMPLETED').length,
+        }),
+      if (_production.status != ProductionStatus.available ||
+          engine.last == null)
+        _statusCard(),
+      if (active.isNotEmpty) ...[
+        const SectionTitle('Em execução'),
+        for (final row in active)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.timelapse),
+            title: Text(
+              'Trabalho · ${row['id'].toString().substring(0, 8)}',
+              style: const TextStyle(fontFamily: 'IBM Plex Mono'),
+            ),
+            trailing: const Icon(Icons.arrow_forward),
+            onTap: engine.online
+                ? () => _openNotificationWork(row['id'])
+                : null,
+          ),
+      ],
+      if (alerts != null) ...[
+        SectionTitle('Notificações · ${alerts.unreadCount} por ler'),
+        if (alerts.items.isEmpty) const Text('Sem notificações recentes.'),
+        for (final a in alerts.items.take(3))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              a.isRead
+                  ? Icons.notifications_none
+                  : Icons.notifications_active_outlined,
+            ),
+            title: Text(a.title),
+            subtitle: Text(shortDate(a.createdAt)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openNotificationWork(a.workId),
+          ),
+      ],
+    ];
+  }
+
   Widget _body() => switch (_tab) {
     WorkspaceTab.home => ListenableBuilder(
       listenable: _production,
@@ -205,7 +336,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 16),
-          _statusCard(),
+          ..._overview(),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () => _select(WorkspaceTab.works),
@@ -225,7 +356,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             commanding: _production.commanding,
             error: _production.detailError,
             userId: widget.session.user.id,
-            onBack: _production.closeWork,
+            onBack: _backFromWork,
             onRetry: () => unawaited(_production.openWork(workId)),
             onCommand: _executeCommand,
             collaboration: WorkCollaborationPanel(
@@ -338,6 +469,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
       onSessionUpdated: widget.onSessionUpdated,
       onSessionRejected: widget.onSessionRejected,
       onLogout: widget.onLogout,
+      onReview: _openNotificationWork,
     ),
   };
 
@@ -385,7 +517,12 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   Widget build(BuildContext context) => PopScope(
     canPop: _tab == WorkspaceTab.home,
     onPopInvokedWithResult: (popped, _) {
-      if (!popped) _select(WorkspaceTab.home);
+      if (popped) return;
+      if (_tab == WorkspaceTab.works && _production.selectedWorkId != null) {
+        _backFromWork();
+        return;
+      }
+      _select(WorkspaceTab.home);
     },
     child: Scaffold(
       appBar: AppBar(
@@ -405,13 +542,32 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
           ),
         ],
       ),
-      body: SafeArea(bottom: false, child: _body()),
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 870),
+            child: _body(),
+          ),
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab.index,
         onDestinationSelected: (index) => _select(WorkspaceTab.values[index]),
         destinations: [
           for (final tab in WorkspaceTab.values)
-            NavigationDestination(icon: Icon(tab.icon), label: tab.label),
+            NavigationDestination(
+              icon:
+                  tab == WorkspaceTab.notifications &&
+                      (_alerts?.unreadCount ?? 0) > 0
+                  ? Badge.count(
+                      count: _alerts!.unreadCount,
+                      child: Icon(tab.icon),
+                    )
+                  : Icon(tab.icon),
+              label: tab.label,
+            ),
         ],
       ),
     ),

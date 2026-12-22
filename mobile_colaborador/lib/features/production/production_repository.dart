@@ -27,6 +27,8 @@ class WorkSummary {
   const WorkSummary({
     required this.id,
     required this.typeName,
+    this.orderId,
+    this.stageName,
     this.status,
     this.priority,
     this.dueDate,
@@ -38,6 +40,7 @@ class WorkSummary {
 
   final String id;
   final String typeName;
+  final String? orderId, stageName;
   final String? status;
   final String? priority;
   final DateTime? dueDate;
@@ -61,6 +64,8 @@ class WorkSummary {
     return WorkSummary(
       id: value['id'] as String,
       typeName: value['typeName'] as String,
+      orderId: value['orderId'] as String?,
+      stageName: value['stageName'] as String?,
       status: value['status'] as String?,
       priority: value['priority'] as String?,
       dueDate: due is String ? DateTime.tryParse(due) : null,
@@ -86,6 +91,7 @@ class ProductionStage {
     this.completedAt,
     this.pauseReason,
     this.pausedAt,
+    this.activeSeconds,
   });
 
   final String id;
@@ -100,6 +106,7 @@ class ProductionStage {
   final DateTime? completedAt;
   final String? pauseReason;
   final DateTime? pausedAt;
+  final int? activeSeconds;
 
   factory ProductionStage.fromJson(Object? snapshot, Object? execution) {
     if (snapshot is! Map<String, dynamic> ||
@@ -126,6 +133,7 @@ class ProductionStage {
       completedAt: _date(execution['completedAt']),
       pauseReason: execution['pauseReason'] as String?,
       pausedAt: _date(execution['pausedAt']),
+      activeSeconds: execution['activeSeconds'] as int?,
     );
   }
 }
@@ -278,7 +286,11 @@ class WorkQueuePage {
   }
 
   WorkQueuePage append(WorkQueuePage next) => WorkQueuePage(
-    items: List.unmodifiable([...items, ...next.items]),
+    items: List.unmodifiable(
+      {
+        for (final row in [...items, ...next.items]) row.id: row,
+      }.values,
+    ),
     hasMore: next.hasMore,
     nextCursor: next.nextCursor,
   );
@@ -411,13 +423,39 @@ class ApiProductionRepository implements ProductionRepository {
     }
   }
 
+  Future<Map<String, dynamic>> _history(String token, String workId) async {
+    final events = <String, dynamic>{};
+    var cursor = 0;
+    while (true) {
+      final page = await _get(
+        'works/$workId/events',
+        token,
+        query: {'limit': '100', 'cursor': '$cursor'},
+      );
+      final meta = page['page'];
+      final rows = page['data'];
+      if (rows is! List || meta is! Map || meta['hasMore'] is! bool)
+        throw ProductionFailure.communication;
+      for (final row in rows) {
+        if (row is! Map || row['id'] is! String)
+          throw ProductionFailure.communication;
+        events[row['id'] as String] = row;
+      }
+      if (meta['hasMore'] == false) return {'data': events.values.toList()};
+      final next = int.tryParse('${meta['nextCursor']}');
+      if (rows.isEmpty || next == null || next <= cursor)
+        throw ProductionFailure.communication;
+      cursor = next;
+    }
+  }
+
   @override
   Future<ProductionWorkDetail> work(String token, String workId) async {
     final responses = await Future.wait([
       _get('works/$workId', token),
       _get('works/$workId/stages', token),
       _get('works/$workId/executions', token),
-      _get('works/$workId/events', token, query: {'limit': '20'}),
+      _history(token, workId),
     ]);
     try {
       return ProductionWorkDetail.fromJson(

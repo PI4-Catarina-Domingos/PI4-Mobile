@@ -11,12 +11,40 @@ ThemeData atelierTheme() => ThemeData(
   fontFamily: 'Manrope',
   scaffoldBackgroundColor: ivory,
   colorScheme: const ColorScheme.light(
-    primary: gold,
-    onPrimary: ink,
+    primary: ink,
+    onPrimary: Colors.white,
     secondary: gold,
     surface: ivory,
     onSurface: ink,
     error: Color(0xffa9433d),
+  ),
+  navigationBarTheme: const NavigationBarThemeData(
+    height: 70,
+    backgroundColor: Colors.white,
+    indicatorColor: Color(0xffe6d3b5),
+    labelTextStyle: WidgetStatePropertyAll(
+      TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: ink),
+    ),
+  ),
+  progressIndicatorTheme: const ProgressIndicatorThemeData(color: accentText),
+  textTheme: const TextTheme(
+    headlineMedium: TextStyle(
+      fontSize: 30,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -1.1,
+      color: ink,
+    ),
+    headlineSmall: TextStyle(
+      fontSize: 24,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.6,
+      color: ink,
+    ),
+    titleMedium: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: ink,
+    ),
   ),
   appBarTheme: const AppBarTheme(
     backgroundColor: ink,
@@ -27,6 +55,8 @@ ThemeData atelierTheme() => ThemeData(
   dividerTheme: const DividerThemeData(color: line),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
+      backgroundColor: ink,
+      foregroundColor: Colors.white,
       minimumSize: const Size(48, 48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
     ),
@@ -53,7 +83,7 @@ class Eyebrow extends StatelessWidget {
     text,
     style: const TextStyle(
       fontFamily: 'IBM Plex Mono',
-      fontSize: 10,
+      fontSize: 12,
       letterSpacing: 1,
       color: accentText,
       fontWeight: FontWeight.w600,

@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../../core/mobile_sync.dart';
+import '../../core/sync_view.dart';
 
 import '../../core/theme.dart';
 import 'production_controller.dart';
@@ -108,7 +113,8 @@ class WorkSummaryCard extends StatelessWidget {
     final state = statusLabels[work.status];
     final priority = priorityLabels[work.priority];
     final due = work.dueDate;
-    return Card(
+    return Material(
+      color: Colors.white,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -121,7 +127,23 @@ class WorkSummaryCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 6),
-              Text(work.id, style: const TextStyle(color: muted, fontSize: 12)),
+              if (work.stageName != null) Text(work.stageName!),
+              Text(
+                work.id,
+                style: const TextStyle(
+                  fontFamily: 'IBM Plex Mono',
+                  color: muted,
+                  fontSize: 12,
+                ),
+              ),
+              if (work.orderId != null)
+                Text(
+                  'Encomenda · ${work.orderId}',
+                  style: const TextStyle(
+                    fontFamily: 'IBM Plex Mono',
+                    fontSize: 12,
+                  ),
+                ),
               if (state != null || priority != null || due != null) ...[
                 const SizedBox(height: 10),
                 Wrap(
@@ -211,6 +233,8 @@ class ProductionWorkDetailView extends StatelessWidget {
     );
     final current = currentIndex < 0 ? null : work.stages[currentIndex];
     final ownsCurrent = current?.assigneeId == userId;
+    final sync = SyncScope.of(context);
+    final locked = commanding || (sync != null && !sync.online);
     final nextStage = currentIndex >= 0 && currentIndex + 1 < work.stages.length
         ? work.stages[currentIndex + 1]
         : null;
@@ -233,27 +257,21 @@ class ProductionWorkDetailView extends StatelessWidget {
             ),
           ],
         ),
-        Text('Trabalho ${work.id}', style: const TextStyle(color: muted)),
-        const SizedBox(height: 14),
-        Panel(
-          title: 'Etapas',
-          child: Column(
-            children: [
-              for (final (index, stage) in work.stages.indexed)
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: stage.status == 'COMPLETED' ? gold : ivory,
-                    child: Text('${index + 1}'),
-                  ),
-                  title: Text(stage.name),
-                  subtitle: Text(_stageStatus(stage.status)),
-                  trailing: stage.status == 'COMPLETED'
-                      ? const Icon(Icons.check, color: gold)
-                      : null,
-                ),
-            ],
+        Text(
+          'Trabalho ${work.id}',
+          style: const TextStyle(
+            color: muted,
+            fontFamily: 'IBM Plex Mono',
+            fontSize: 12,
           ),
         ),
+        Text(
+          'Encomenda ${work.orderId}',
+          style: const TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 12),
+        ),
+        SyncView(onRefresh: () async => onRetry()),
+        _Progress(stages: work.stages),
+        const SizedBox(height: 14),
         if (current != null) ...[
           const SizedBox(height: 12),
           Panel(
@@ -269,6 +287,8 @@ class ProductionWorkDetailView extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(_stageStatus(current.status)),
+                  if (current.activeSeconds != null)
+                    _Clock(key: ObjectKey(current), stage: current),
                   if (current.pauseReason != null) ...[
                     const SizedBox(height: 8),
                     Text('Justificação: ${current.pauseReason}'),
@@ -277,14 +297,14 @@ class ProductionWorkDetailView extends StatelessWidget {
                   if (current.status == 'AVAILABLE' &&
                       current.assigneeId == null)
                     FilledButton(
-                      onPressed: commanding
+                      onPressed: locked
                           ? null
                           : () => onCommand('CLAIM', current),
                       child: const Text('Assumir etapa'),
                     ),
                   if (current.status == 'AVAILABLE' && ownsCurrent)
                     FilledButton(
-                      onPressed: commanding
+                      onPressed: locked
                           ? null
                           : () => onCommand('START', current),
                       child: const Text('Iniciar execução'),
@@ -292,21 +312,24 @@ class ProductionWorkDetailView extends StatelessWidget {
                   if (current.status == 'AVAILABLE' &&
                       ownsCurrent &&
                       work.recipients.isNotEmpty)
+                    const SizedBox(height: 10),
+                  if (current.status == 'AVAILABLE' &&
+                      ownsCurrent &&
+                      work.recipients.isNotEmpty)
                     OutlinedButton(
-                      onPressed: commanding
+                      onPressed: locked
                           ? null
                           : () => _forward(context, current),
                       child: const Text('Encaminhar'),
                     ),
                   if (current.status == 'IN_PROGRESS' && ownsCurrent) ...[
                     OutlinedButton(
-                      onPressed: commanding
-                          ? null
-                          : () => _pause(context, current),
+                      onPressed: locked ? null : () => _pause(context, current),
                       child: const Text('Pausar'),
                     ),
+                    const SizedBox(height: 10),
                     FilledButton(
-                      onPressed: commanding
+                      onPressed: locked
                           ? null
                           : () => onCommand(
                               'COMPLETE',
@@ -318,7 +341,7 @@ class ProductionWorkDetailView extends StatelessWidget {
                   ],
                   if (current.status == 'PAUSED' && ownsCurrent)
                     FilledButton(
-                      onPressed: commanding
+                      onPressed: locked
                           ? null
                           : () => onCommand('RESUME', current),
                       child: const Text('Retomar execução'),
@@ -343,6 +366,39 @@ class ProductionWorkDetailView extends StatelessWidget {
           const SizedBox(height: 8),
           Text(error!, style: const TextStyle(color: Colors.red)),
         ],
+        const SizedBox(height: 12),
+        Panel(
+          title: 'Etapas',
+          child: Column(
+            children: [
+              for (final (index, stage) in work.stages.indexed)
+                ListTile(
+                  leading: CircleAvatar(
+                    foregroundColor: ink,
+                    backgroundColor: stage.status == 'COMPLETED' ? gold : ivory,
+                    child: Text('${index + 1}'),
+                  ),
+                  title: Text(stage.name),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_stageStatus(stage.status)),
+                      if (stage.assigneeId != null)
+                        Text(
+                          stage.assigneeId == userId
+                              ? 'Atribuída a mim'
+                              : 'Responsável · ${work.recipients[stage.assigneeId] ?? stage.assigneeId}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                    ],
+                  ),
+                  trailing: stage.status == 'COMPLETED'
+                      ? const Icon(Icons.check, color: gold)
+                      : null,
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         Panel(
           title: 'Histórico',
@@ -538,5 +594,76 @@ class ProductionWorkDetailView extends StatelessWidget {
       ),
     );
     return result;
+  }
+}
+
+class _Progress extends StatelessWidget {
+  const _Progress({required this.stages});
+  final List<ProductionStage> stages;
+  @override
+  Widget build(BuildContext context) {
+    final done = stages.where((s) => s.status == 'COMPLETED').length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$done de ${stages.length} etapas concluídas'),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          value: stages.isEmpty ? 0 : done / stages.length,
+          color: ink,
+          backgroundColor: line,
+          semanticsLabel: 'Progresso da produção',
+        ),
+      ],
+    );
+  }
+}
+
+class _Clock extends StatefulWidget {
+  const _Clock({required super.key, required this.stage});
+  final ProductionStage stage;
+  @override
+  State<_Clock> createState() => _ClockState();
+}
+
+class _ClockState extends State<_Clock> {
+  final running = Stopwatch();
+  Timer? timer;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.stage.status == 'IN_PROGRESS') {
+      running.start();
+      timer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => setState(() {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    running.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.stage.activeSeconds! + running.elapsed.inSeconds;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Eyebrow('TEMPO ATIVO'),
+          Text(
+            '${two(s ~/ 3600)}:${two((s ~/ 60) % 60)}:${two(s % 60)}',
+            style: const TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 28),
+          ),
+        ],
+      ),
+    );
   }
 }

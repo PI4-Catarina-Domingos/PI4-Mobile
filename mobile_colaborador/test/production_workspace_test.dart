@@ -416,11 +416,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Prótese operacional'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Assumir etapa'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Assumir etapa'));
       await tester.pumpAndSettle();
       expect(find.text('Iniciar execução'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Iniciar execução'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Iniciar execução'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Pausar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pausar'));
       await tester.pumpAndSettle();
@@ -448,6 +454,8 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Retomar execução'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Retomar execução'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -455,6 +463,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Concluir etapa'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Concluir etapa'));
       await tester.pumpAndSettle();
