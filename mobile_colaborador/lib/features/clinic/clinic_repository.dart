@@ -13,6 +13,10 @@ enum ClinicSection {
   final String label;
 }
 
+/// Only explicit links are valid for a future patient chart.
+/// A historical name has no persistent patient ID and cannot be linked.
+typedef WorkReference = ({String patientId, String orderId, String workId});
+
 class ClinicEntry {
   const ClinicEntry(
     this.id,
@@ -23,10 +27,12 @@ class ClinicEntry {
     this.createdAt,
     this.patientId,
     this.workCount,
+    this.reference,
   });
   final String? doctor, status, patientId;
   final DateTime? createdAt;
   final int? workCount;
+  final WorkReference? reference;
 
   final String id;
   final String name;
@@ -95,14 +101,16 @@ class ClinicRepository {
     ClinicSection section,
     String id,
   ) async {
-    if (section != ClinicSection.doctors && section != ClinicSection.records)
+    if (section != ClinicSection.doctors && section != ClinicSection.records) {
       throw const FormatException();
+    }
     final body = await _get(token, '${section.path}/$id');
     final item = section == ClinicSection.doctors
         ? body['data']['doctor']
         : body['data'];
-    if (item['id'] != id || item['active'] != true)
+    if (item['id'] != id || item['active'] != true) {
       throw const FormatException();
+    }
     return item as Map<String, dynamic>;
   }
 
@@ -149,6 +157,7 @@ class ClinicRepository {
           works.any((w) => w['orderId'] != null && w['orderId'] != id)) {
         throw const FormatException();
       }
+      final patient = order['patient']['id'] as String?;
       return [
         ClinicEntry.parse(order, ClinicSection.orders),
         for (final work in works)
@@ -156,6 +165,13 @@ class ClinicRepository {
             work['id'] as String,
             work['typeName'] as String,
             'Trabalho ${work['position']}',
+            reference: patient == null
+                ? null
+                : (
+                    patientId: patient,
+                    orderId: id,
+                    workId: work['id'] as String,
+                  ),
           ),
       ];
     } on Object {

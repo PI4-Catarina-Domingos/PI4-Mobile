@@ -89,6 +89,7 @@ void main() {
       );
       final works = await repo.order('scoped', entries.single.id);
       expect(works.last.name, 'Coroa');
+      expect(works.last.reference, isNull);
       expect(works.last.description, 'Trabalho 1');
       await expectLater(
         repo.order('scoped', 'other'),
