@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:mobile_colaborador/app.dart';
+import 'package:mobile_colaborador/core/api_client.dart';
+import 'package:mobile_colaborador/core/mobile_sync.dart';
 import 'package:mobile_colaborador/features/auth/api_auth_repository.dart';
 import 'package:mobile_colaborador/features/auth/auth_session.dart';
 import 'package:mobile_colaborador/features/workspace/collaboration_repository.dart';
@@ -118,10 +122,53 @@ void main() {
       await center(tester, 'Iniciar execução');
       await tester.tap(find.text('Iniciar execução'));
       await tester.pumpAndSettle();
-      await collaboration.addNote(
-        session.token!,
-        workId,
-        'Verificação persistente do ensaio Android.',
+      // Lose the response after Django commits the note. Only read its receipt
+      // on reconnect, never repost it or replay a production command.
+      final sync = tester.widget<SyncScope>(find.byType(SyncScope)).notifier!;
+      final token = sync.session.token!;
+      late String receipt;
+      await expectLater(
+        sync.track(token, workId, 'NOTE', null, (key) async {
+          receipt = key;
+          final response = await http.post(
+            Uri.parse('$apiBaseUrl/works/$workId/notes'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Idempotency-Key': key,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'content': 'Verificação persistente do ensaio Android.',
+            }),
+          );
+          expect(response.statusCode, 201);
+          throw TimeoutException('Lost response');
+        }),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(sync.link, LinkState.offline);
+      expect(
+        (await sync.store.read('operations'))[receipt]!['status'],
+        'Pendente',
+      );
+      await expectLater(
+        sync.track(
+          token,
+          workId,
+          'COMPLETE',
+          1,
+          (_) async => fail('Offline replay'),
+        ),
+        throwsA(
+          isA<ApiTransportError>().having((e) => e.code, 'code', 'OFFLINE'),
+        ),
+      );
+      await sync.refresh();
+      await tester.pumpAndSettle();
+      expect(sync.online, isTrue);
+      expect(
+        (await sync.store.read('operations'))[receipt]!['status'],
+        'Sincronizada',
       );
       await collaboration.uploadDocument(
         session.token!,
@@ -132,6 +179,7 @@ void main() {
         ),
       );
       final notes = await collaboration.notes(session.token!, workId);
+      expect(notes, hasLength(1));
       final documents = await collaboration.documents(session.token!, workId);
       final notifications = await collaboration.notifications(session.token!);
       expect(
