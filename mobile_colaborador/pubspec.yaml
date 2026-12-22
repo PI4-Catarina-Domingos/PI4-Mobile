@@ -26,6 +26,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/laboratory_logo.png
+    - assets/brand/variants/
   fonts:
     - family: Manrope
       fonts:

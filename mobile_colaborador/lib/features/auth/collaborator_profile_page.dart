@@ -152,7 +152,7 @@ class _CollaboratorProfilePageState extends State<CollaboratorProfilePage>
   String _updatedLabel(BuildContext context) {
     final value = _lastUpdated;
     if (value == null) return 'Dados recebidos no início da sessão';
-    return 'Atualizado às ${TimeOfDay.fromDateTime(value).format(context)}';
+    return 'Atualizado às ${shortDate(value).split(' · ').last}';
   }
 
   @override

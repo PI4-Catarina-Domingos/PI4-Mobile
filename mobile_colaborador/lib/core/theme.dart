@@ -163,6 +163,7 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) => CustomPaint(
     painter: _GridPainter(),
     child: ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(15, 18, 15, 28),
       children: children,
     ),

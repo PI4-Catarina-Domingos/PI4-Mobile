@@ -39,9 +39,12 @@ class SyncView extends StatelessWidget {
         Row(
           children: [
             Icon(
-              sync.online
-                  ? Icons.cloud_done_outlined
-                  : Icons.cloud_off_outlined,
+              switch (sync.link) {
+                LinkState.connecting => Icons.cloud_sync_outlined,
+                LinkState.online => Icons.cloud_done_outlined,
+                LinkState.stale => Icons.update,
+                LinkState.offline => Icons.cloud_off_outlined,
+              },
               size: 19,
               color: sync.online ? const Color(0xff235745) : accentText,
             ),
@@ -61,8 +64,9 @@ class SyncView extends StatelessWidget {
                   ? null
                   : () async {
                       await sync.refresh();
-                      if (context.mounted && sync.online)
+                      if (context.mounted && sync.online) {
                         await onRefresh?.call();
+                      }
                     },
               icon: sync.busy
                   ? const SizedBox.square(
@@ -134,40 +138,43 @@ class DashboardFigures extends StatelessWidget {
             c.maxWidth >= 610 && MediaQuery.textScalerOf(context).scale(14) < 20
             ? 4
             : 2;
-        return Wrap(
+        final cells = figures.entries.toList();
+        return Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+          border: const TableBorder.symmetric(
+            inside: BorderSide(color: Color(0xff383735)),
+          ),
           children: [
-            for (final entry in figures.entries)
-              Container(
-                width: c.maxWidth / columns,
-                padding: const EdgeInsets.fromLTRB(15, 14, 12, 16),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: Color(0xff383735)),
-                    bottom: BorderSide(color: Color(0xff383735)),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.value.toString().padLeft(2, '0'),
-                      style: const TextStyle(
-                        fontFamily: 'IBM Plex Mono',
-                        color: Color(0xffe6c794),
-                        fontSize: 28,
-                        height: 1.2,
+            for (int i = 0; i < cells.length; i += columns)
+              TableRow(
+                children: [
+                  for (final entry in cells.skip(i).take(columns))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(15, 14, 12, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.value.toString().padLeft(2, '0'),
+                            style: const TextStyle(
+                              fontFamily: 'IBM Plex Mono',
+                              color: Color(0xffe6c794),
+                              fontSize: 28,
+                              height: 1.2,
+                            ),
+                          ),
+                          Text(
+                            entry.key,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      entry.key,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
           ],
         );

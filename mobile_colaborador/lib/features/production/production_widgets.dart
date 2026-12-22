@@ -122,9 +122,16 @@ class WorkSummaryCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                work.typeName,
-                style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      work.typeName,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: muted),
+                ],
               ),
               const SizedBox(height: 6),
               if (work.stageName != null) Text(work.stageName!),
@@ -138,7 +145,7 @@ class WorkSummaryCard extends StatelessWidget {
               ),
               if (work.orderId != null)
                 Text(
-                  'Encomenda · ${work.orderId}',
+                  'Encomenda · ${work.orderId!.split('-').first}',
                   style: const TextStyle(
                     fontFamily: 'IBM Plex Mono',
                     fontSize: 12,
@@ -160,11 +167,6 @@ class WorkSummaryCard extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 8),
-              const Align(
-                alignment: Alignment.centerRight,
-                child: Icon(Icons.chevron_right, color: muted),
-              ),
             ],
           ),
         ),
@@ -414,7 +416,7 @@ class ProductionWorkDetailView extends StatelessWidget {
                         leading: const Icon(Icons.history, color: gold),
                         title: Text(_eventTitle(event.operation)),
                         subtitle: Text(
-                          '${event.occurredAt.toLocal()}'
+                          '${shortDate(event.occurredAt)}'
                           '${event.reason == null ? '' : '\n${event.reason}'}',
                         ),
                       ),

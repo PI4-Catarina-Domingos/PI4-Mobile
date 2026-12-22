@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/mobile_sync.dart';
+import '../../core/sync_view.dart';
 import '../../core/theme.dart';
 import 'collaboration_repository.dart';
 
@@ -218,7 +220,9 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
       'Falha de comunicação. Verifique a ligação.',
   };
 
-  String _size(int bytes) => bytes < 1024 * 1024
+  String _size(int bytes) => bytes < 1024
+      ? '$bytes B'
+      : bytes < 1024 * 1024
       ? '${(bytes / 1024).toStringAsFixed(0)} KiB'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
 
@@ -241,13 +245,17 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
             ),
           ),
           FilledButton.icon(
-            onPressed: _savingNote ? null : _addNote,
+            onPressed: _savingNote || SyncScope.of(context)?.online == false
+                ? null
+                : _addNote,
             icon: const Icon(Icons.note_add_outlined),
             label: Text(_savingNote ? 'A guardar…' : 'Guardar nota'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _uploading ? null : _upload,
+            onPressed: _uploading || SyncScope.of(context)?.online == false
+                ? null
+                : _upload,
             icon: const Icon(Icons.upload_file_outlined),
             label: Text(
               _uploading ? 'A carregar documento…' : 'Anexar documento',
@@ -281,7 +289,7 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
               contentPadding: EdgeInsets.zero,
               title: Text(note.content),
               subtitle: Text(
-                '${note.authorName} · ${note.createdAt.toLocal()}',
+                '${note.authorName} · ${shortDate(note.createdAt)}',
               ),
             ),
           const Divider(height: 24),
@@ -558,7 +566,7 @@ class NotificationCenterState extends State<NotificationCenter>
                         color: item.isRead ? muted : gold,
                       ),
                       title: Text(item.title),
-                      subtitle: Text(item.createdAt.toLocal().toString()),
+                      subtitle: Text(shortDate(item.createdAt)),
                       trailing: item.isRead
                           ? const Icon(Icons.check, color: muted, size: 18)
                           : const Icon(Icons.circle, color: gold, size: 9),

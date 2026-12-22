@@ -49,6 +49,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> submit() async {
     if (submitting) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     if (recovery) {
       setState(
         () => error =
@@ -79,24 +80,53 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.clinic ? 'App da Clínica' : 'App do Colaborador'),
-    ),
+    appBar:
+        MediaQuery.viewInsetsOf(context).bottom > 0 &&
+            MediaQuery.sizeOf(context).height < 500
+        ? null
+        : AppBar(
+            title: Text(
+              widget.clinic ? 'App da Clínica' : 'App do Colaborador',
+            ),
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(2),
+              child: ColoredBox(
+                color: gold,
+                child: SizedBox(height: 2, width: double.infinity),
+              ),
+            ),
+          ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 510),
           child: PageBody(
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Image.asset(
-                  'assets/brand/laboratory_logo.png',
-                  width: 116,
-                  height: 90,
-                  fit: BoxFit.contain,
-                  semanticLabel: 'Laboratório Catarina Domingos',
-                ),
+              Row(
+                children: [
+                  Image.asset(
+                    'assets/brand/laboratory_logo.png',
+                    width: 86,
+                    height: 74,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Laboratório Catarina Domingos',
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Eyebrow('CATARINA DOMINGOS'),
+                        Text(
+                          widget.clinic
+                              ? 'Área da clínica'
+                              : 'Área do colaborador',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 18),
               Panel(
@@ -106,14 +136,8 @@ class _LoginPageState extends State<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        widget.demoMode
-                            ? 'Demonstração de colaborador'
-                            : widget.clinic
-                            ? 'Área da clínica'
-                            : 'Área do colaborador',
-                      ),
-                      const SizedBox(height: 18),
+                      if (widget.demoMode)
+                        const Text('Demonstração de colaborador'),
                       TextField(
                         controller: email,
                         enabled: !submitting,
@@ -138,7 +162,15 @@ class _LoginPageState extends State<LoginPage> {
                       if (error != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(error!),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              error!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
                         ),
                       const SizedBox(height: 16),
                       FilledButton(
@@ -148,6 +180,7 @@ class _LoginPageState extends State<LoginPage> {
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
+                                  color: Colors.white,
                                   strokeWidth: 2,
                                 ),
                               )
@@ -167,11 +200,12 @@ class _LoginPageState extends State<LoginPage> {
                                 : 'Recuperar palavra-passe',
                           ),
                         ),
+                      const SizedBox(height: 12),
                       Text(
                         widget.demoMode
                             ? 'Demonstração local. As alterações são mantidas apenas enquanto a aplicação está aberta.'
                             : 'A sessão é protegida neste dispositivo e validada ao abrir.',
-                        style: TextStyle(fontSize: 12, color: muted),
+                        style: const TextStyle(fontSize: 13, color: muted),
                       ),
                     ],
                   ),

@@ -96,10 +96,11 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
     final count = SyncScope.of(context)?.completed ?? 0;
     if (count != syncCount) {
       syncCount = count;
-      if (!loading)
+      if (!loading) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(_load(quiet: true));
         });
+      }
     }
   }
 
@@ -142,7 +143,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
   Future<void> _load({bool quiet = false}) async {
     final version = ++revision;
     setState(() {
-      if (!quiet) {
+      if (!quiet || error != null) {
         loading = true;
         items = [];
         profile = null;
@@ -255,7 +256,9 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (order) ...[
-              Text('${e.doctor} · ${e.workCount} trabalho(s)'),
+              Text(
+                '${e.doctor} · ${e.workCount} ${e.workCount == 1 ? 'trabalho' : 'trabalhos'}',
+              ),
               if (e.createdAt != null) Text(shortDate(e.createdAt!)),
               const SizedBox(height: 5),
               StatusBadge(e.status!),
@@ -314,7 +317,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         'Encomendas': stats['totalOrders'],
         'Trabalhos': stats['totalWorks'],
         'Médicos': stats['distinctDoctors'],
-        'Nomes de pacientes': stats['distinctPatients'],
+        'Nomes distintos': stats['distinctPatients'],
       }),
       const SectionTitle('Acompanhamento'),
       for (final state in ['Em processamento', 'Concluído'])
@@ -397,6 +400,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       if (items.length == 1) const Text('Sem trabalhos associados.'),
       for (final work in items.skip(1))
         ListTile(
+          key: ValueKey(work.reference ?? work.id),
           contentPadding: EdgeInsets.zero,
           title: Text(work.name),
           subtitle: Text(
@@ -452,13 +456,14 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
     ];
   }
 
-  Widget _directory() {
+  Widget _directory({required bool offline}) {
     final results = _filtered;
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverList.list(
           children: [
+            if (offline) const SyncView(),
             if (tab == _Tab.patients) ...[
               if (registry)
                 SegmentedButton<bool>(
@@ -562,8 +567,11 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
               tooltip: 'Atualizar',
               icon: const Icon(Icons.refresh),
               onPressed: () async {
-                if (sync != null) await sync.refresh();
-                if (mounted && (sync == null || !sync.online)) await _load();
+                if (sync == null) {
+                  await _load();
+                } else {
+                  await sync.refresh();
+                }
               },
             ),
             IconButton(
@@ -595,52 +603,41 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                                   .length,
                             }),
                           OutlinedButton(
-                            onPressed: _load,
+                            onPressed: sync == null ? _load : sync.refresh,
                             child: const Text('Tentar novamente'),
                           ),
                         ],
                       )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (offline &&
-                              tab != _Tab.home &&
-                              tab != _Tab.profile)
-                            const SyncView(),
-                          Expanded(
-                            child: directory
-                                ? _directory()
-                                : ListView(
-                                    key: ValueKey(
-                                      '${tab.name}.${person?.id}.$orderId',
-                                    ),
-                                    padding: const EdgeInsets.only(bottom: 32),
-                                    children: orderId != null
-                                        ? _order()
-                                        : person != null
-                                        ? _person()
-                                        : tab == _Tab.home
-                                        ? _home(sync)
-                                        : _profile(),
-                                  ),
-                          ),
-                        ],
+                    : directory
+                    ? _directory(offline: offline)
+                    : ListView(
+                        key: ValueKey('${tab.name}.${person?.id}.$orderId'),
+                        padding: const EdgeInsets.only(bottom: 32),
+                        children: orderId != null
+                            ? [if (offline) const SyncView(), ..._order()]
+                            : person != null
+                            ? [if (offline) const SyncView(), ..._person()]
+                            : tab == _Tab.home
+                            ? _home(sync)
+                            : _profile(),
                       ),
               ),
             ),
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: tab.index,
-          onDestinationSelected: (i) => _select(_Tab.values[i]),
-          labelBehavior: MediaQuery.sizeOf(context).width < 420
-              ? NavigationDestinationLabelBehavior.onlyShowSelected
-              : NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            for (final t in _Tab.values)
-              NavigationDestination(icon: Icon(t.icon), label: t.label),
-          ],
-        ),
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : NavigationBar(
+                selectedIndex: tab.index,
+                onDestinationSelected: (i) => _select(_Tab.values[i]),
+                labelBehavior: MediaQuery.sizeOf(context).width < 420
+                    ? NavigationDestinationLabelBehavior.onlyShowSelected
+                    : NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: [
+                  for (final t in _Tab.values)
+                    NavigationDestination(icon: Icon(t.icon), label: t.label),
+                ],
+              ),
       ),
     );
   }

@@ -64,6 +64,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   String _typeFilter = '';
   String _stageFilter = '';
   String _sort = 'id';
+  bool _filtersExpanded = false;
   bool _checkingDenied = false;
   MobileSync? _sync;
   int _completed = 0;
@@ -106,18 +107,23 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
 
   Future<void> _recent() async {
     final version = ++_alertsVersion;
-    if (_sync == null || _collaboration == null || widget.session.token == null)
+    if (_sync == null ||
+        _collaboration == null ||
+        widget.session.token == null) {
       return;
+    }
     try {
-      final result = await _collaboration!.notifications(widget.session.token!);
-      if (mounted && version == _alertsVersion)
+      final result = await _collaboration.notifications(widget.session.token!);
+      if (mounted && version == _alertsVersion) {
         setState(() => _alerts = result);
+      }
     } on CollaborationFailure catch (e) {
       if (!mounted) return;
-      if (e == CollaborationFailure.sessionExpired)
+      if (e == CollaborationFailure.sessionExpired) {
         widget.onSessionRejected('A sessão expirou.');
-      else if (version == _alertsVersion)
+      } else if (version == _alertsVersion) {
         setState(() => _alerts = null);
+      }
     }
   }
 
@@ -187,8 +193,10 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   }
 
   void _select(WorkspaceTab tab) {
-    if (tab != WorkspaceTab.works || _tab == WorkspaceTab.works)
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (tab != WorkspaceTab.works || _tab == WorkspaceTab.works) {
       _production.closeWork();
+    }
     if (_tab == WorkspaceTab.notifications && tab != _tab) unawaited(_recent());
     setState(() => _tab = tab);
     if (tab == WorkspaceTab.works) unawaited(_production.refresh());
@@ -225,6 +233,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
   }
 
   Future<void> _refreshQueues() => _production.refresh(
+    showLoading: _production.queues == null,
     query: _searchQuery,
     type: _typeFilter,
     stage: _stageFilter,
@@ -335,7 +344,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             'Olá, ${widget.session.user.displayName.trim().split(RegExp(r'\s+')).first}.',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
           ..._overview(),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -370,12 +379,21 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
           );
         }
         return RefreshIndicator(
-          onRefresh: _production.refresh,
+          onRefresh: _sync?.refresh ?? _production.refresh,
           child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
-              _statusCard(),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_sync != null) const SyncView(),
+                  if (_sync == null ||
+                      _production.status != ProductionStatus.available)
+                    _statusCard(),
+                ],
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _searchController,
@@ -388,6 +406,8 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
               ),
               const SizedBox(height: 8),
               ExpansionTile(
+                initiallyExpanded: _filtersExpanded,
+                onExpansionChanged: (expanded) => _filtersExpanded = expanded,
                 tilePadding: EdgeInsets.zero,
                 title: const Text('Filtros'),
                 childrenPadding: const EdgeInsets.only(bottom: 8),
@@ -418,6 +438,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _sort,
                 decoration: const InputDecoration(labelText: 'Ordenar por'),
                 items: const [
@@ -436,7 +457,10 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
                 _Queue(
                   title: 'Atribuídos a mim',
                   page: queues.assigned,
-                  onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  onOpen: (work) {
+                    _back = WorkspaceTab.works;
+                    unawaited(_production.openWork(work.id));
+                  },
                   onLoadMore: () =>
                       unawaited(_production.loadMore(assigned: true)),
                 ),
@@ -444,7 +468,10 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
                 _Queue(
                   title: 'Disponíveis',
                   page: queues.available,
-                  onOpen: (work) => unawaited(_production.openWork(work.id)),
+                  onOpen: (work) {
+                    _back = WorkspaceTab.works;
+                    unawaited(_production.openWork(work.id));
+                  },
                   onLoadMore: () =>
                       unawaited(_production.loadMore(assigned: false)),
                 ),
@@ -552,24 +579,32 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab.index,
-        onDestinationSelected: (index) => _select(WorkspaceTab.values[index]),
-        destinations: [
-          for (final tab in WorkspaceTab.values)
-            NavigationDestination(
-              icon:
-                  tab == WorkspaceTab.notifications &&
-                      (_alerts?.unreadCount ?? 0) > 0
-                  ? Badge.count(
-                      count: _alerts!.unreadCount,
-                      child: Icon(tab.icon),
-                    )
-                  : Icon(tab.icon),
-              label: tab.label,
+      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : NavigationBar(
+              labelBehavior:
+                  MediaQuery.sizeOf(context).width < 360 ||
+                      MediaQuery.textScalerOf(context).scale(11) > 13
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              selectedIndex: _tab.index,
+              onDestinationSelected: (index) =>
+                  _select(WorkspaceTab.values[index]),
+              destinations: [
+                for (final tab in WorkspaceTab.values)
+                  NavigationDestination(
+                    icon:
+                        tab == WorkspaceTab.notifications &&
+                            (_alerts?.unreadCount ?? 0) > 0
+                        ? Badge.count(
+                            count: _alerts!.unreadCount,
+                            child: Icon(tab.icon),
+                          )
+                        : Icon(tab.icon),
+                    label: tab.label,
+                  ),
+              ],
             ),
-        ],
-      ),
     ),
   );
 }
@@ -594,8 +629,7 @@ class _Queue extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (page.items.isEmpty)
-            const Text('A API confirmou que esta fila está vazia.'),
+          if (page.items.isEmpty) const Text('Sem trabalhos nesta fila.'),
           for (final work in page.items)
             WorkSummaryCard(work: work, onTap: () => onOpen(work)),
           if (page.hasMore)
