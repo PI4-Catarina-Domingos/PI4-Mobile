@@ -185,8 +185,9 @@ class ProductionController extends ChangeNotifier {
   int _loadVersion = 0;
   Future<void> reloadOpen() async {
     final id = _selectedWorkId;
-    if (id != null && !_commanding && !_detailLoading)
+    if (id != null && !_commanding && !_detailLoading) {
       await openWork(id, silent: true);
+    }
   }
 
   Future<void> openWork(String workId, {bool silent = false}) async {
@@ -205,8 +206,9 @@ class ProductionController extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await productionRepository.work(accessToken, workId);
-      if (!_disposed && version == _loadVersion && _selectedWorkId == workId)
+      if (!_disposed && version == _loadVersion && _selectedWorkId == workId) {
         _detail = result;
+      }
     } on ProductionFailure catch (failure) {
       if (_disposed || version != _loadVersion) return;
       _detail = null;

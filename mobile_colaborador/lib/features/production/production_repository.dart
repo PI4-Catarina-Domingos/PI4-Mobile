@@ -434,17 +434,20 @@ class ApiProductionRepository implements ProductionRepository {
       );
       final meta = page['page'];
       final rows = page['data'];
-      if (rows is! List || meta is! Map || meta['hasMore'] is! bool)
+      if (rows is! List || meta is! Map || meta['hasMore'] is! bool) {
         throw ProductionFailure.communication;
+      }
       for (final row in rows) {
-        if (row is! Map || row['id'] is! String)
+        if (row is! Map || row['id'] is! String) {
           throw ProductionFailure.communication;
+        }
         events[row['id'] as String] = row;
       }
       if (meta['hasMore'] == false) return {'data': events.values.toList()};
       final next = int.tryParse('${meta['nextCursor']}');
-      if (rows.isEmpty || next == null || next <= cursor)
+      if (rows.isEmpty || next == null || next <= cursor) {
         throw ProductionFailure.communication;
+      }
       cursor = next;
     }
   }

@@ -65,8 +65,11 @@ class Snapshot {
       final ids = (data['ids'] as List).cast<String>();
       final versions = data['versions'] as Json;
       for (final id in ids) {
-        if (!seen.add(id) || !values.containsKey(id) || versions[id] is! String)
+        if (!seen.add(id) ||
+            !values.containsKey(id) ||
+            versions[id] is! String) {
           throw const FormatException();
+        }
       }
       collected.add({
         'versions': versions,
@@ -80,15 +83,17 @@ class Snapshot {
           final alerts = <String, dynamic>{...?state['alerts'] as Json?}
             ..removeWhere((id, _) => !seen.contains(id));
           for (final row in result.rows) {
-            if (previous[row['id']] != row['status'])
+            if (previous[row['id']] != row['status']) {
               alerts[row['id']] = row['status'];
+            }
           }
           result.state['alerts'] = alerts;
         }
         return result;
       }
-      if (next <= offset || next != offset + ids.length)
+      if (next <= offset || next != offset + ids.length) {
         throw const FormatException();
+      }
       offset = next;
     }
   }
@@ -170,10 +175,12 @@ class MobileSync extends ChangeNotifier
       token: _token,
       data: body,
     );
-    if (r.statusCode == 401)
+    if (r.statusCode == 401) {
       throw const AuthException('Sessão expirada', code: 'UNAUTHENTICATED');
-    if (r.statusCode == 409)
+    }
+    if (r.statusCode == 409) {
       throw const ApiTransportError('RESTART', 'Atualização concorrente.');
+    }
     if (r.statusCode != 200) throw const FormatException();
     return jsonDecode(utf8.decode(r.bodyBytes))['data'];
   }
@@ -212,8 +219,10 @@ class MobileSync extends ChangeNotifier
       completed++;
       for (final entry in operations.entries.toList()) {
         if (_closed) return;
-        if (entry.value['status'] != 'Pendente' || _sending.contains(entry.key))
+        if (entry.value['status'] != 'Pendente' ||
+            _sending.contains(entry.key)) {
           continue;
+        }
         final receipt = await _request('mobile/receipts/${entry.key}') as Json?;
         if (receipt != null) {
           final same =
@@ -224,6 +233,16 @@ class MobileSync extends ChangeNotifier
             entry.value,
             same ? 'Sincronizada' : 'Conflito',
           );
+        } else if (entry.value['revision'] != null) {
+          final current = rows
+              .where((row) => row['id'] == entry.value['work'])
+              .firstOrNull;
+          if (current == null ||
+              current['revision'] != entry.value['revision'] ||
+              (entry.value['execution'] != null &&
+                  entry.value['execution'] != current['executionId'])) {
+            await _record(entry.key, entry.value, 'Conflito');
+          }
         }
       }
     } on AuthException catch (e) {
@@ -263,7 +282,7 @@ class MobileSync extends ChangeNotifier
   ) async {
     if (token != _token ||
         _closed ||
-        link == LinkState.offline ||
+        !online ||
         !session.expiresAt!.isAfter(DateTime.now())) {
       throw const ApiTransportError(
         'OFFLINE',
@@ -275,13 +294,17 @@ class MobileSync extends ChangeNotifier
       'work': work,
       'action': action,
       'revision': revision,
+      'execution': rows
+          .where((e) => e['id'] == work)
+          .firstOrNull?['executionId'],
       'at': DateTime.now().toUtc().toIso8601String(),
     };
     _sending.add(key);
     try {
       await _record(key, item, 'Pendente');
-      if (_closed)
+      if (_closed) {
         throw const ApiTransportError('SESSION', 'Sessão terminada.');
+      }
       final response = await submit(key);
       final code = response.statusCode;
       await _record(

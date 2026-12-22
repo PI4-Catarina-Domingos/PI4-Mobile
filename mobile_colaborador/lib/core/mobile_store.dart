@@ -27,7 +27,7 @@ class MobileVault {
     if (value['origin'] != origin ||
         value['role'] != role.name ||
         !DateTime.parse(value['expires']).isAfter(DateTime.now())) {
-      await erase();
+      await erase(discardScope: value['scope']);
       return null;
     }
     return value;
@@ -49,7 +49,14 @@ class MobileVault {
     return value;
   }
 
-  Future<void> erase() => _secure.delete(key: _slot);
+  Future<void> erase({String? discardScope}) async {
+    await _secure.delete(key: _slot);
+    if (discardScope != null && Uuid.isValidUUID(fromString: discardScope)) {
+      await deleteDatabase(
+        path.join(await getDatabasesPath(), 'pi4_$discardScope.db'),
+      );
+    }
+  }
 }
 
 /// No credentials, documents, patient names or free text in this database.
@@ -149,7 +156,6 @@ class MobileStore {
         'slot': key,
         'payload': data,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      // Never discard an interrupted operation to make room for a new one.
     });
   }
 

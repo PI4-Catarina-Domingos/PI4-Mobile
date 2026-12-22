@@ -105,13 +105,15 @@ class _SessionAppState extends State<SessionApp> {
   }
 
   Future<void> _restore() async {
-    if (!_checking)
+    if (!_checking) {
       setState(() {
         _checking = true;
         _retry = false;
       });
+    }
+    Json? saved;
     try {
-      final saved = await _vault!.read();
+      saved = await _vault!.read();
       if (saved == null || !mounted) return;
       final user = await (_authRepository as ApiAuthRepository).validateToken(
         saved['token'],
@@ -119,7 +121,7 @@ class _SessionAppState extends State<SessionApp> {
       if (user.id != saved['user'] ||
           user.role != _role ||
           user.clinicId != saved['clinic']) {
-        await _vault!.erase();
+        await _vault!.erase(discardScope: saved['scope']);
         _sessionNotice = 'Conta alterada. Inicie sessão novamente.';
         return;
       }
@@ -134,7 +136,7 @@ class _SessionAppState extends State<SessionApp> {
       );
     } on AuthException catch (e) {
       if (const {'UNAUTHENTICATED', 'FORBIDDEN'}.contains(e.code)) {
-        await _vault!.erase();
+        await _vault!.erase(discardScope: saved?['scope']);
         _sessionNotice = e.message;
       } else {
         _retry = true;
@@ -179,8 +181,9 @@ class _SessionAppState extends State<SessionApp> {
         local,
         () => _expireSession(generation),
         (user) {
-          if (user != _session?.user)
+          if (user != _session?.user) {
             _updateSession(session.copyWithUser(user), generation);
+          }
         },
       );
       try {
@@ -224,8 +227,9 @@ class _SessionAppState extends State<SessionApp> {
   }
 
   void _expireSession(int generation, [String? notice]) {
-    if (!mounted || generation != _sessionGeneration || _session == null)
+    if (!mounted || generation != _sessionGeneration || _session == null) {
       return;
+    }
     unawaited(
       _end(
         notice ?? 'A sessão expirou ou foi revogada. Inicie sessão novamente.',
@@ -255,18 +259,20 @@ class _SessionAppState extends State<SessionApp> {
       _sessionNotice =
           'Não foi possível limpar o armazenamento local. Verifique a sessão.';
     } finally {
-      if (mounted && generation == _sessionGeneration)
+      if (mounted && generation == _sessionGeneration) {
         setState(() => _checking = false);
+      }
     }
     if (revoke && session != null) {
       try {
         await _authRepository.logout(session);
       } on Object {
-        if (mounted && generation == _sessionGeneration)
+        if (mounted && generation == _sessionGeneration) {
           setState(
             () => _sessionNotice =
                 'Sessão encerrada. Revogação no servidor por confirmar.',
           );
+        }
       }
     }
   }
