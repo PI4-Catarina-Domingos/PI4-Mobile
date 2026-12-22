@@ -85,7 +85,7 @@ class _SessionAppState extends State<SessionApp> {
       } on ArgumentError {
         _authRepository = const UnavailableAuthRepository(
           AuthException(
-            'O endereço do serviço do laboratório é inválido. Use HTTPS; HTTP só é aceite para hosts locais em debug.',
+            'Configuração inválida. Verifique o ambiente e o endereço HTTPS da API com o administrador.',
             code: 'INVALID_API_URL',
           ),
         );

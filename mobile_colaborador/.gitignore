@@ -48,6 +48,12 @@ app.*.map.json
 /android/app/release
 /android/key.properties
 /android/*.jks
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.apk
+*.aab
 
 # Widget Preview related
 .widget_preview/

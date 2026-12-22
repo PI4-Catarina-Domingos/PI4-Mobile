@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'api_environment.dart';
+
 class ApiTransportError implements Exception {
   const ApiTransportError(this.code, this.message);
 
@@ -66,7 +68,7 @@ class Pi4ApiClient {
     required String baseUrl,
     http.Client? client,
     this._requestTimeout = const Duration(seconds: 15),
-  }) : _baseUri = _parseBaseUrl(baseUrl),
+  }) : _baseUri = ApiEnvironment.endpoint(baseUrl),
        _client = client ?? http.Client(),
        _ownsClient = client == null;
 
@@ -74,29 +76,6 @@ class Pi4ApiClient {
   final http.Client _client;
   final bool _ownsClient;
   final Duration _requestTimeout;
-
-  static Uri _parseBaseUrl(String value) {
-    final uri = Uri.tryParse(value.trim());
-    const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
-    final secure = uri?.scheme == 'https';
-    final localDebugHttp =
-        uri?.scheme == 'http' &&
-        kDebugMode &&
-        uri != null &&
-        localHosts.contains(uri.host);
-    if (uri == null ||
-        !uri.hasAuthority ||
-        !{'http', 'https'}.contains(uri.scheme) ||
-        (!secure && !localDebugHttp) ||
-        uri.userInfo.isNotEmpty ||
-        uri.query.isNotEmpty ||
-        uri.fragment.isNotEmpty) {
-      throw ArgumentError(
-        'Use HTTPS na API; HTTP só é permitido para hosts locais em debug.',
-      );
-    }
-    return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/');
-  }
 
   Future<http.Response> send(
     String method,
@@ -160,7 +139,19 @@ class Pi4ApiClient {
   }
 
   Uri _requestUri(String path, Map<String, String>? query) {
-    final relative = Uri(pathSegments: path.split('/'), queryParameters: query);
+    final parts = path.split('/');
+    if (parts.any(
+      (part) =>
+          part.isEmpty ||
+          part == '.' ||
+          part == '..' ||
+          part.contains(r'\') ||
+          part.contains('%') ||
+          part.contains(':'),
+    )) {
+      throw const ApiTransportError('INVALID_PATH', 'Caminho da API inválido.');
+    }
+    final relative = Uri(pathSegments: parts, queryParameters: query);
     return _baseUri.resolveUri(relative);
   }
 
