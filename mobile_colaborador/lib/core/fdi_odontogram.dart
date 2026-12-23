@@ -20,6 +20,14 @@ enum FdiDentition {
       (i) => 10 * number + (right ? perQuadrant - i : i + 1),
     );
   }
+
+  Set<int> get codes => {
+    for (final upper in [true, false])
+      for (final right in [true, false]) ...quadrant(upper: upper, right: right),
+  };
+
+  static FdiDentition dentitionForCode(int fdiCode) =>
+      fdiCode >= 51 ? FdiDentition.primary : FdiDentition.permanent;
 }
 
 /// The caller controls the selection. No callback means read-only.
@@ -28,11 +36,13 @@ class FdiOdontogram extends StatelessWidget {
     super.key,
     required this.dentition,
     required this.selected,
+    this.toothColors,
     this.onToggle,
   });
 
   final FdiDentition dentition;
   final Set<int> selected;
+  final Map<int, Color>? toothColors;
   final ValueChanged<int>? onToggle;
 
   @override
@@ -101,6 +111,7 @@ class FdiOdontogram extends StatelessWidget {
 
   Widget _tooth(int id, double size) {
     final marked = selected.contains(id);
+    final fill = marked ? (toothColors?[id] ?? gold) : null;
     final toggle = onToggle;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -121,10 +132,10 @@ class FdiOdontogram extends StatelessWidget {
       child: SizedBox(
         width: size,
         child: toggle == null
-            ? ColoredBox(color: marked ? gold : ivory, child: content)
+            ? ColoredBox(color: fill ?? ivory, child: content)
             : OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: marked ? gold : Colors.white,
+                  backgroundColor: fill ?? Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                 ),
                 onPressed: () => toggle(id),

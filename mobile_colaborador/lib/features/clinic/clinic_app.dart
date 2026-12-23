@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../core/api_client.dart';
 import '../../core/mobile_sync.dart';
+import '../../core/odontogram_panel.dart';
+import '../../core/odontogram_repository.dart';
 import '../../core/sync_view.dart';
 import '../../core/theme.dart';
 import '../auth/api_auth_repository.dart';
@@ -69,13 +71,17 @@ class _ClinicWorkspace extends StatefulWidget {
 
 class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
   late final repo = ClinicRepository(widget.api.apiClient);
+  late final odontoRepo = OdontogramRepository(widget.api.apiClient);
   String get token => widget.session.token!;
   String get clinic => widget.session.user.clinicId!;
   _Tab tab = _Tab.home;
   ClinicOverview? overview;
   ClinicEntry? person;
   Map<String, dynamic>? profile;
-  String? orderId, status, error;
+  OdontogramCapabilities odontoCaps = const OdontogramCapabilities.disabled();
+  PatientOdontogramData? patientOdontogram;
+  Map<String, WorkOdontogramData> workOdontograms = const {};
+  String? orderId, status, genderFilter, error;
   bool registry = false, registered = false, loading = true;
   List<ClinicEntry> items = [];
   final search = TextEditingController();
@@ -115,18 +121,23 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
     FocusManager.instance.primaryFocus?.unfocus();
     tab = next;
     status = filter;
+    genderFilter = null;
     search.clear();
     person = null;
     orderId = null;
     registered = false;
+    patientOdontogram = null;
+    workOdontograms = const {};
     unawaited(_load());
   }
 
   void _back() {
     if (orderId != null) {
       orderId = null;
+      workOdontograms = const {};
     } else if (person != null) {
       person = null;
+      patientOdontogram = null;
     } else {
       _select(_Tab.home);
       return;
@@ -137,7 +148,19 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
   void _open(String id) {
     FocusManager.instance.primaryFocus?.unfocus();
     orderId = id;
+    workOdontograms = const {};
     unawaited(_load());
+  }
+
+  Future<OdontogramCapabilities> _loadOdontogramCapabilities() async {
+    try {
+      return await odontoRepo.capabilities(token);
+    } on ApiTransportError catch (e) {
+      if (e.code == 'UNAUTHENTICATED') rethrow;
+      return const OdontogramCapabilities.disabled();
+    } on Object {
+      return const OdontogramCapabilities.disabled();
+    }
   }
 
   Future<void> _load({bool quiet = false}) async {
@@ -147,6 +170,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         loading = true;
         items = [];
         profile = null;
+        patientOdontogram = null;
+        workOdontograms = const {};
       }
       error = null;
     });
@@ -157,8 +182,30 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       ClinicOverview? identity;
       Map<String, dynamic>? info;
       var available = registry;
+      var caps = odontoCaps;
+      PatientOdontogramData? loadedPatientOdonto;
+      var loadedWorkOdontos = <String, WorkOdontogramData>{};
       if (id != null) {
         rows.addAll(await repo.order(token, id));
+        caps = await _loadOdontogramCapabilities();
+        if (caps.odontogram && rows.length > 1) {
+          final workResults = await Future.wait([
+            for (final work in rows.skip(1))
+              odontoRepo
+                  .workOdontogram(token, work.id)
+                  .then<WorkOdontogramData?>((v) => v)
+                  .catchError((Object err) {
+                    if (err is ApiTransportError &&
+                        err.code == 'UNAUTHENTICATED') {
+                      throw err;
+                    }
+                    return null;
+                  }),
+          ]);
+          for (final item in workResults) {
+            if (item != null) loadedWorkOdontos[item.workId] = item;
+          }
+        }
       } else if (selected != null) {
         final patient = tab == _Tab.patients;
         info = await repo.person(
@@ -174,6 +221,19 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
               patientId: selected.id,
             ),
           );
+          caps = await _loadOdontogramCapabilities();
+          if (caps.odontogram) {
+            try {
+              loadedPatientOdonto = await odontoRepo.patientOdontogram(
+                token,
+                selected.id,
+              );
+            } on ApiTransportError catch (e) {
+              if (e.code == 'UNAUTHENTICATED') rethrow;
+            } on Object {
+              // Keep patient profile accessible even if odontogram fails to load.
+            }
+          }
         }
       } else {
         switch (tab) {
@@ -193,6 +253,12 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
           case _Tab.patients:
             available = await repo.hasRegistry(token);
             if (!mounted || version != revision) return;
+            if (available) {
+              caps = await _loadOdontogramCapabilities();
+              if (!mounted || version != revision) return;
+            } else {
+              caps = const OdontogramCapabilities.disabled();
+            }
             rows.addAll(
               await repo.load(
                 token,
@@ -207,7 +273,10 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       setState(() {
         registry = available;
         if (!available) registered = false;
+        odontoCaps = caps;
         profile = info;
+        patientOdontogram = loadedPatientOdonto;
+        workOdontograms = Map.unmodifiable(loadedWorkOdontos);
         if (identity != null) overview = identity;
         items = rows;
         loading = false;
@@ -221,6 +290,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       setState(() {
         items = [];
         profile = null;
+        patientOdontogram = null;
+        workOdontograms = const {};
         loading = false;
         error = e is ApiTransportError
             ? e.message
@@ -235,7 +306,13 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         .where(
           (r) =>
               (status == null || r.status == status) &&
-              '${r.id} ${r.name} ${r.description}'.toLowerCase().contains(q),
+              (tab != _Tab.patients ||
+                  !registered ||
+                  genderFilter == null ||
+                  r.gender == genderFilter) &&
+              '${r.id} ${r.name} ${r.description} ${r.nif ?? ''} ${r.phone ?? ''} ${r.email ?? ''} ${r.notes ?? ''}'
+                  .toLowerCase()
+                  .contains(q),
         )
         .toList();
   }
@@ -263,6 +340,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
               const SizedBox(height: 5),
               StatusBadge(e.status!),
             ] else if (tab == _Tab.doctors)
+              Text(e.description)
+            else if (registered && e.description != 'Ficha · ${e.id}')
               Text(e.description),
             if (tab != _Tab.doctors || order)
               Text(
@@ -398,7 +477,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
           ),
       SectionTitle('Trabalhos · ${items.length - 1}'),
       if (items.length == 1) const Text('Sem trabalhos associados.'),
-      for (final work in items.skip(1))
+      for (final work in items.skip(1)) ...[
         ListTile(
           key: ValueKey(work.reference ?? work.id),
           contentPadding: EdgeInsets.zero,
@@ -408,11 +487,50 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
             style: const TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 12),
           ),
         ),
+        if (workOdontograms[work.id] case final workOdonto?)
+          WorkOdontogramSection(
+            key: ValueKey('work-odontogram-${work.id}'),
+            workId: work.id,
+            initialTeeth: workOdonto.teeth,
+            editable: o.status == 'Novo' || o.status == 'Por aceitar',
+            onSave: (teeth) async {
+              final saved = await odontoRepo.saveWorkOdontogram(
+                token,
+                work.id,
+                teeth,
+              );
+              if (mounted) {
+                setState(() {
+                  workOdontograms = {
+                    ...workOdontograms,
+                    work.id: saved,
+                  };
+                });
+              }
+              return saved;
+            },
+          ),
+      ],
     ];
+  }
+
+  String? _formatBirthDate(dynamic raw) {
+    if (raw is! String || raw.trim().isEmpty) return null;
+    final parsed = DateTime.tryParse(raw.trim());
+    return parsed == null ? raw : shortDate(parsed);
   }
 
   List<Widget> _person() {
     final p = profile!;
+    final showDetails =
+        odontoCaps.patientDetails ||
+        p['gender'] != null ||
+        p['age'] != null ||
+        p['birthDate'] != null ||
+        p['nif'] != null ||
+        p['phone'] != null ||
+        p['email'] != null ||
+        p['notes'] != null;
     return [
       Eyebrow(tab == _Tab.doctors ? 'FICHA PROFISSIONAL' : 'FICHA DE PACIENTE'),
       Text(p['name'], style: Theme.of(context).textTheme.headlineSmall),
@@ -427,6 +545,22 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         _field('Telefone', p['phone']),
       ] else ...[
         _field('Registo', shortDate(DateTime.parse(p['createdAt']))),
+        if (showDetails) ...[
+          _field('Género', p['gender']),
+          _field('Idade', p['age'] != null ? '${p['age']} anos' : null),
+          _field('Data de nascimento', _formatBirthDate(p['birthDate'])),
+          _field('NIF', p['nif']),
+          _field('Telefone', p['phone']),
+          _field('Email', p['email']),
+          _field('Notas clínicas', p['notes']),
+        ],
+        if (patientOdontogram != null) ...[
+          const SizedBox(height: 16),
+          PatientOdontogramSection(
+            data: patientOdontogram!,
+            onOpenOrder: _open,
+          ),
+        ],
         SectionTitle('Encomendas associadas · ${items.length}'),
         if (items.isEmpty)
           const Text('Não existem encomendas ligadas a esta ficha.'),
@@ -474,6 +608,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                   selected: {registered},
                   onSelectionChanged: (v) {
                     registered = v.single;
+                    if (!registered) genderFilter = null;
                     search.clear();
                     unawaited(_load());
                   },
@@ -486,6 +621,28 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                       : 'Nomes registados por encomenda. Podem existir homónimos.',
                 ),
               ),
+              if (registered && odontoCaps.patientDetails)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final option in [
+                        (null, 'Todos'),
+                        ('Feminino', 'Feminino'),
+                        ('Masculino', 'Masculino'),
+                        ('Outro', 'Outro'),
+                      ])
+                        ChoiceChip(
+                          label: Text(option.$2),
+                          selected: genderFilter == option.$1,
+                          onSelected: (_) =>
+                              setState(() => genderFilter = option.$1),
+                        ),
+                    ],
+                  ),
+                ),
             ],
             TextField(
               controller: search,
