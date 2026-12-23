@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'core/theme.dart';
@@ -54,6 +55,7 @@ class _SessionAppState extends State<SessionApp> {
   MobileVault? _vault;
   MobileSync? _sync;
   bool _checking = false, _retry = false;
+  String? _pendingScope;
   AccountRole get _role => widget.clinicBuilder == null
       ? AccountRole.collaborator
       : AccountRole.clinic;
@@ -85,7 +87,7 @@ class _SessionAppState extends State<SessionApp> {
       } on ArgumentError {
         _authRepository = const UnavailableAuthRepository(
           AuthException(
-            'O endereço do serviço do laboratório é inválido. Use HTTPS; HTTP só é aceite para hosts locais em debug.',
+            'Configuração inválida. Verifique o ambiente e o endereço HTTPS da API com o administrador.',
             code: 'INVALID_API_URL',
           ),
         );
@@ -114,6 +116,7 @@ class _SessionAppState extends State<SessionApp> {
     Json? saved;
     try {
       saved = await _vault!.read();
+      _pendingScope = saved?['scope'];
       if (saved == null || !mounted) return;
       final user = await (_authRepository as ApiAuthRepository).validateToken(
         saved['token'],
@@ -150,6 +153,7 @@ class _SessionAppState extends State<SessionApp> {
 
   Future<void> _login(String email, String password) async {
     final session = await _authRepository.login(email, password);
+    Json? saved;
     try {
       if (session.user.role != _role ||
           (_role == AccountRole.clinic && session.user.clinicId == null)) {
@@ -159,9 +163,14 @@ class _SessionAppState extends State<SessionApp> {
         );
       }
       if (!mounted) return;
-      await _open(session, await _vault?.save(session));
+      saved = await _vault?.save(session);
+      await _open(session, saved);
     } on Object {
-      await _vault?.erase();
+      try {
+        await _vault?.erase(discardScope: saved?['scope']);
+      } on Object {
+        // Still attempt revocation if the device store failed.
+      }
       try {
         await _authRepository.logout(session);
       } on Object {
@@ -204,6 +213,7 @@ class _SessionAppState extends State<SessionApp> {
     final remaining = session.expiresAt?.difference(DateTime.now());
     if (remaining != null && remaining <= Duration.zero) {
       _sync?.dispose();
+      await _sync?.store.db.close();
       _sync = null;
       throw const AuthException(
         'A sessão expirou. Inicie sessão novamente.',
@@ -211,6 +221,7 @@ class _SessionAppState extends State<SessionApp> {
       );
     }
     setState(() {
+      _pendingScope = null;
       _session = session;
       _sessionNotice = null;
     });
@@ -253,8 +264,14 @@ class _SessionAppState extends State<SessionApp> {
     });
     sync?.dispose();
     try {
-      await _vault?.erase();
-      await sync?.store.destroy();
+      // Recovery can be cancelled before the database has ever been opened.
+      await Future.wait([
+        if (_vault != null) _vault!.erase(discardScope: _pendingScope),
+        if (sync != null) sync.store.destroy(),
+        if (_vault != null && _role == AccountRole.collaborator)
+          FilePicker.clearTemporaryFiles(),
+      ]);
+      _pendingScope = null;
     } on Object {
       _sessionNotice =
           'Não foi possível limpar o armazenamento local. Verifique a sessão.';

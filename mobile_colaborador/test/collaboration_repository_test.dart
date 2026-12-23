@@ -14,6 +14,74 @@ http.Response json(Map<String, Object?> body, [int status = 200]) =>
     http.Response(jsonEncode(body), status);
 
 void main() {
+  test('private attachments reject path components, invalid types and empty streams', () async {
+    final client = MockClient((_) async => fail('No request expected'));
+    final repository = ApiCollaborationRepository(
+      Pi4ApiClient(baseUrl: 'http://127.0.0.1/api/v1', client: client),
+    );
+    for (final name in [
+      '../a.pdf',
+      r'folder\a.pdf',
+      'a\n.pdf',
+      'photo.jpg.exe',
+    ]) {
+      await expectLater(
+        repository.uploadDocument('synthetic', workId, name, Uint8List(5)),
+        throwsA(CollaborationFailure.validation),
+      );
+    }
+    await expectLater(
+      ApiCollaborationRepository.readDocument(const Stream.empty()),
+      throwsA(CollaborationFailure.validation),
+    );
+    client.close();
+  });
+
+  test('rejects mismatched download type or length before opening the native picker', () async {
+    final document = WorkDocument(
+      id: notificationId,
+      name: 'synthetic.pdf',
+      mediaType: 'application/pdf',
+      sizeBytes: 4,
+      createdAt: DateTime.utc(2026),
+    );
+    for (final (status, type, length, expected) in [
+      (401, 'application/json', 20, CollaborationFailure.sessionExpired),
+      (200, 'text/html', 4, CollaborationFailure.communication),
+      (200, 'application/pdf', 3, CollaborationFailure.communication),
+      (200, 'application/pdf', 5, CollaborationFailure.communication),
+    ]) {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          Uint8List(length),
+          status,
+          headers: {'content-type': type},
+        ),
+      );
+      final repository = ApiCollaborationRepository(
+        Pi4ApiClient(baseUrl: 'http://127.0.0.1/api/v1', client: client),
+      );
+      await expectLater(
+        repository.downloadDocument('synthetic', workId, document),
+        throwsA(expected),
+      );
+      client.close();
+    }
+  });
+  test('bounded streams stop on the first excess chunk', () async {
+    Stream<List<int>> tooLong() async* {
+      yield [1, 2];
+      yield [3, 4];
+      fail('Stream should already be cancelled');
+    }
+
+    await expectLater(
+      readBoundedBytes(tooLong(), 3),
+      throwsA(
+        isA<ApiTransportError>().having((e) => e.code, 'code', 'SIZE_LIMIT'),
+      ),
+    );
+  });
   test('uses private work collaboration and notification contracts', () async {
     final requests = <http.BaseRequest>[];
     final client = MockClient((request) async {

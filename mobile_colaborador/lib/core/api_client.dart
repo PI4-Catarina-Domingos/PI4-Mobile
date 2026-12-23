@@ -1,14 +1,30 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'api_environment.dart';
 
 class ApiTransportError implements Exception {
   const ApiTransportError(this.code, this.message);
 
   final String code;
   final String message;
+}
+
+Future<Uint8List> readBoundedBytes(Stream<List<int>> chunks, int limit) async {
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in chunks) {
+    if (bytes.length + chunk.length > limit) {
+      throw const ApiTransportError(
+        'SIZE_LIMIT',
+        'Tamanho do ficheiro inválido.',
+      );
+    }
+    bytes.add(chunk);
+  }
+  return bytes.takeBytes();
 }
 
 abstract interface class OperationJournal {
@@ -29,13 +45,25 @@ class Pi4ApiClient {
     String path,
     String? token, [
     Map<String, Object?>? body,
+    int? maxResponseBytes,
   ]) async {
+    Future<http.Response> read(http.StreamedResponse response) async {
+      if (maxResponseBytes == null) return http.Response.fromStream(response);
+      if (response.statusCode != 200) {
+        await response.stream.listen(null).cancel();
+        return http.Response('', response.statusCode);
+      }
+      final bytes = await readBoundedBytes(response.stream, maxResponseBytes);
+      return http.Response.bytes(
+        bytes,
+        response.statusCode,
+        headers: response.headers,
+      );
+    }
+
     Future<http.Response> send([String? key]) {
       if (key != null) request.headers['Idempotency-Key'] = key;
-      return _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(_requestTimeout);
+      return _client.send(request).then(read).timeout(_requestTimeout);
     }
 
     final parts = path.split('/');
@@ -66,7 +94,7 @@ class Pi4ApiClient {
     required String baseUrl,
     http.Client? client,
     this._requestTimeout = const Duration(seconds: 15),
-  }) : _baseUri = _parseBaseUrl(baseUrl),
+  }) : _baseUri = ApiEnvironment.endpoint(baseUrl),
        _client = client ?? http.Client(),
        _ownsClient = client == null;
 
@@ -75,35 +103,13 @@ class Pi4ApiClient {
   final bool _ownsClient;
   final Duration _requestTimeout;
 
-  static Uri _parseBaseUrl(String value) {
-    final uri = Uri.tryParse(value.trim());
-    const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
-    final secure = uri?.scheme == 'https';
-    final localDebugHttp =
-        uri?.scheme == 'http' &&
-        kDebugMode &&
-        uri != null &&
-        localHosts.contains(uri.host);
-    if (uri == null ||
-        !uri.hasAuthority ||
-        !{'http', 'https'}.contains(uri.scheme) ||
-        (!secure && !localDebugHttp) ||
-        uri.userInfo.isNotEmpty ||
-        uri.query.isNotEmpty ||
-        uri.fragment.isNotEmpty) {
-      throw ArgumentError(
-        'Use HTTPS na API; HTTP só é permitido para hosts locais em debug.',
-      );
-    }
-    return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/');
-  }
-
   Future<http.Response> send(
     String method,
     String path, {
     Map<String, String>? query,
     Map<String, Object?>? data,
     String? token,
+    int? maxResponseBytes,
   }) async {
     final request = http.Request(method, _requestUri(path, query))
       ..followRedirects = false
@@ -114,7 +120,7 @@ class Pi4ApiClient {
       request.body = jsonEncode(data);
     }
     try {
-      return await _dispatch(request, path, token, data);
+      return await _dispatch(request, path, token, data, maxResponseBytes);
     } on TimeoutException {
       throw const ApiTransportError(
         'REQUEST_TIMEOUT',
@@ -160,7 +166,19 @@ class Pi4ApiClient {
   }
 
   Uri _requestUri(String path, Map<String, String>? query) {
-    final relative = Uri(pathSegments: path.split('/'), queryParameters: query);
+    final parts = path.split('/');
+    if (parts.any(
+      (part) =>
+          part.isEmpty ||
+          part == '.' ||
+          part == '..' ||
+          part.contains(r'\') ||
+          part.contains('%') ||
+          part.contains(':'),
+    )) {
+      throw const ApiTransportError('INVALID_PATH', 'Caminho da API inválido.');
+    }
+    final relative = Uri(pathSegments: parts, queryParameters: query);
     return _baseUri.resolveUri(relative);
   }
 

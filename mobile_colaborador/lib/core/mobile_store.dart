@@ -85,17 +85,15 @@ class MobileStore {
   static Future<MobileStore> open(Json identity) async {
     final scope = identity['scope'] as String;
     if (!Uuid.isValidUUID(fromString: scope)) throw const FormatException();
+    final bytes = base64Decode(identity['key']);
+    if (bytes.length != 32) throw const FormatException();
     final database = await openDatabase(
       path.join(await getDatabasesPath(), 'pi4_$scope.db'),
       version: version,
       onCreate: (db, v) => migrate(db, 0, v),
       onUpgrade: migrate,
     );
-    return MobileStore._(
-      database,
-      SecretKey(base64Decode(identity['key'])),
-      scope,
-    );
+    return MobileStore._(database, SecretKey(bytes), scope);
   }
 
   Future<Uint8List> _seal(String table, String slot, Json value) async {

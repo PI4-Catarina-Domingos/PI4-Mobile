@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -71,6 +70,9 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
     if (widget.workId != oldWidget.workId ||
         widget.token != oldWidget.token ||
         widget.repository != oldWidget.repository) {
+      _notes = const [];
+      _documents = const [];
+      _noteController.clear();
       unawaited(_load());
     }
   }
@@ -107,12 +109,19 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
       ]);
       if (!mounted || requestRevision != _loadRevision) return;
       setState(() {
+        _error = null;
         _notes = result[0] as List<WorkNote>;
         _documents = result[1] as List<WorkDocument>;
       });
     } on CollaborationFailure catch (failure) {
       if (!mounted || requestRevision != _loadRevision) return;
-      setState(() => _error = _failureMessage(failure));
+      setState(() {
+        _error = _failureMessage(failure);
+        if (failure != CollaborationFailure.communication) {
+          _notes = const [];
+          _documents = const [];
+        }
+      });
       if (failure == CollaborationFailure.sessionExpired) {
         widget.onSessionExpired();
       }
@@ -127,13 +136,15 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
     final repository = widget.repository;
     final token = widget.token;
     final content = _noteController.text.trim();
+    final workId = widget.workId;
     if (repository == null || token == null || content.isEmpty) return;
     setState(() {
       _savingNote = true;
       _error = null;
     });
     try {
-      await repository.addNote(token, widget.workId, content);
+      await repository.addNote(token, workId, content);
+      if (!mounted || widget.token != token || widget.workId != workId) return;
       _noteController.clear();
       await _load();
     } on CollaborationFailure catch (failure) {
@@ -150,32 +161,52 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
   Future<void> _upload() async {
     final repository = widget.repository;
     final token = widget.token;
-    if (repository == null || token == null) return;
-    final selection = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'stl'],
-    );
-    if (selection.isEmpty || !mounted) return;
-    final file = selection.first;
-    final Uint8List bytes = await file.readAsBytes();
-    if (bytes.length > ApiCollaborationRepository.maxDocumentBytes) {
-      setState(() => _error = 'O limite técnico de envio é 50 MiB.');
-      return;
-    }
+    final workId = widget.workId;
+    if (repository == null || token == null || _uploading) return;
+    bool active() =>
+        mounted && widget.token == token && widget.workId == workId;
     setState(() {
       _uploading = true;
       _error = null;
     });
     try {
-      await repository.uploadDocument(token, widget.workId, file.name, bytes);
-      await _load();
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ApiCollaborationRepository.documentTypes.keys
+            .toList(),
+      );
+      if (file == null || !active()) return;
+      final length = await file.length();
+      if (!active()) return;
+      if (length != null &&
+          length > ApiCollaborationRepository.maxDocumentBytes) {
+        setState(() => _error = 'O limite técnico de envio é 50 MiB.');
+        return;
+      }
+      final bytes = await ApiCollaborationRepository.readDocument(
+        file.readAsByteStream(),
+      );
+      if (!active()) return;
+      await repository.uploadDocument(token, workId, file.name, bytes);
+      if (active()) await _load();
     } on CollaborationFailure catch (failure) {
-      if (!mounted) return;
+      if (!active()) return;
       setState(() => _error = _failureMessage(failure));
       if (failure == CollaborationFailure.sessionExpired) {
         widget.onSessionExpired();
       }
+    } on Object {
+      if (active()) setState(() => _error = 'Não foi possível ler o ficheiro.');
     } finally {
+      try {
+        await FilePicker.clearTemporaryFiles();
+      } on Object {
+        if (active()) {
+          setState(
+            () => _error = 'Não foi possível limpar os ficheiros temporários.',
+          );
+        }
+      }
       if (mounted) setState(() => _uploading = false);
     }
   }
@@ -236,6 +267,7 @@ class _WorkCollaborationPanelState extends State<WorkCollaborationPanel>
         children: [
           TextField(
             controller: _noteController,
+            enabled: !_savingNote,
             minLines: 2,
             maxLines: 4,
             maxLength: 4000,

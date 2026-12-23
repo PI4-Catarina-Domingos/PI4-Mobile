@@ -39,7 +39,7 @@ O login e os recursos Android usam o PNG original de `PI4-Web/1x/Logo_Lab_Catari
 
 As três variantes SVG em `assets/brand/variants/` estão disponíveis para validação visual. O logótipo ativo, o launcher e o splash mantêm os recursos aprovados.
 
-Consulte [o relatório do Sprint 01](docs/SPRINT_01.md) para análise, mapeamento React → Flutter, decisões, limitações, testes e próximos passos.
+Consultar o [guia de distribuição](docs/RELEASE.md) para os identificadores, os três ambientes, a assinatura, os comandos de instalação e o ensaio Android. As [provas transparentes de Ana Costa](docs/brand/README.md) permanecem fora do APK até validação visual.
 
 ## App Clínica
 
@@ -51,4 +51,14 @@ flutter run --flavor clinica --dart-define=PI4_API_BASE_URL=http://10.0.2.2:8000
 
 A app autentica o perfil CLINIC e permite consultar os médicos, as referências a pacientes por encomenda e as encomendas da própria clínica. Na instalação OP-01 também pode consultar fichas ativas e abrir as encomendas ligadas por UUID. O detalhe inclui os trabalhos associados. Atualiza os dados ao regressar ao primeiro plano. Para testar com dados sintéticos, executar `python scripts/test-core-postgres.py --clinic` em PI4-Django com o emulador ativo e `PI4_ANDROID_DEVICE` definido.
 
-Os avisos de mudança de estado são locais e surgem após sincronização. A clínica só consulta os dados autorizados pela API. O protótipo com odontograma continua separado em `lib/clinic_prototype_main.dart`. A referência para integração futura exige UUID de ficha, encomenda e trabalho. Um nome histórico nunca cria uma ligação clínica. O odontograma ainda não tem persistência.
+Os avisos de mudança de estado são locais e surgem após sincronização. A clínica só consulta os dados autorizados pela API. Quando a migration `014` está ativa (`/api/v1/odontogram/capabilities`), a app apresenta os dados clínicos/demográficos do paciente (`gender`, `age`, `birthDate`, `nif`, `phone`, `email`, `notes`), filtro por género em **Pacientes → Fichas**, o odontograma clínico em leitura com ligações aos trabalhos, e edição do odontograma do trabalho nas encomendas em `Novo` ou `Por aceitar`. Na app do Colaborador, o detalhe do trabalho permite consultar sob pedido os dentes FDI e notas associados (`/api/v1/works/{workId}/odontogram`). O protótipo offline continua separado em `lib/clinic_prototype_main.dart` e os novos fluxos estão cobertos em `test/odontogram_integration_test.dart`.
+
+## Documentos privados
+
+O Colaborador elegível consulta os documentos internos da API. A seleção de um ficheiro limita a leitura a 50 MiB e a aplicação pede a limpeza dos temporários do seletor após o envio ou cancelamento e ao terminar sessão. A API valida o conteúdo e a integridade. O cliente confirma o tipo e o tamanho antes de abrir o seletor de destino. Documentos exportados voluntariamente para fora da aplicação ficam nesse destino após o logout. Usar apenas os locais autorizados pelo responsável pelo tratamento.
+
+## Pré-visualização do odontograma
+
+Para validar a interação com dados sintéticos, executar `flutter run --flavor clinica -t lib/clinic_prototype_main.dart` num emulador de teste. Abrir **Pacientes**, selecionar uma ficha de demonstração e escolher **Abrir odontograma**. Alternar entre permanente e decídua, selecionar dentes individualmente ou limpar a seleção. A troca de dentição e a saída da página eliminam a seleção.
+
+O componente `lib/core/fdi_odontogram.dart` reutiliza a numeração de referência [ISO 3950, figura de designação dentária](https://cdn.standards.iteh.ai/samples/68292/f72969b198e44f7fbe1caa1347eca0e6/ISO-3950-2016.pdf#page=9). Sem callback, apresenta apenas a leitura. A numeração, dentições, superfícies, intervenções e permissões continuam sujeitas a aprovação. Nenhuma sessão de utilização clínica monta o protótipo ou guarda seleções.

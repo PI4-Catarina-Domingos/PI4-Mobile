@@ -47,6 +47,22 @@ void main() {
     await tester.tap(find.text('11'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Dentes selecionados: [11]'), findsOneWidget);
+    await tester.tap(find.text('Decídua'));
+    await tester.pumpAndSettle();
+    expect(find.text('11'), findsNothing);
+    expect(find.text('Dentes selecionados: nenhum'), findsOneWidget);
+    await tester.tap(find.text('55'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dentes selecionados: [55]'), findsOneWidget);
+    await tester.tap(find.text('Limpar seleção'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dentes selecionados: nenhum'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir odontograma'));
+    await tester.pumpAndSettle();
+    expect(find.text('11'), findsOneWidget);
+    expect(find.text('Dentes selecionados: nenhum'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
