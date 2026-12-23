@@ -77,7 +77,7 @@ class PatientTooth {
       fdiCode: value['fdiCode'] as int,
       status: ToothStatus.fromWire(value['status'] as String?),
       dentition: value['dentition'] as String? ?? 'PERMANENT',
-      arch: value['arch'] as String? ?? 'MAXILLARY',
+      arch: value['arch'] as String? ?? 'UPPER',
       notes: value['notes'] as String?,
       updatedAt: rawUpdated is String ? DateTime.tryParse(rawUpdated) : null,
     );
@@ -150,7 +150,7 @@ class WorkTooth {
     required this.fdiCode,
     this.notes,
     this.dentition = 'PERMANENT',
-    this.arch = 'MAXILLARY',
+    this.arch = 'UPPER',
   });
 
   final int fdiCode;
@@ -178,7 +178,7 @@ class WorkTooth {
       fdiCode: value['fdiCode'] as int,
       notes: value['notes'] as String?,
       dentition: value['dentition'] as String? ?? 'PERMANENT',
-      arch: value['arch'] as String? ?? 'MAXILLARY',
+      arch: value['arch'] as String? ?? 'UPPER',
     );
   }
 }

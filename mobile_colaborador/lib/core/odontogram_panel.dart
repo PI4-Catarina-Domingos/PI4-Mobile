@@ -225,8 +225,8 @@ class _WorkOdontogramSectionState extends State<WorkOdontogramSection> {
               : existingController!.text.trim(),
           dentition: fdiCode >= 51 ? 'PRIMARY' : 'PERMANENT',
           arch: ((fdiCode ~/ 10) % 4 == 1 || (fdiCode ~/ 10) % 4 == 2)
-              ? 'MAXILLARY'
-              : 'MANDIBULAR',
+              ? 'UPPER'
+              : 'LOWER',
         );
       }
     });
