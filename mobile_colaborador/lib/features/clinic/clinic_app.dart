@@ -85,6 +85,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
   Map<String, WorkOdontogramData> workOdontograms = const {};
   String? orderId, status, genderFilter, error;
   bool registry = false, registered = false, loading = true;
+  bool odontogramLoadFailed = false, odontogramRetrying = false;
   DateTime? reportFrom, reportTo;
   List<ClinicEntry> items = [];
   final search = TextEditingController();
@@ -175,6 +176,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         profile = null;
         patientOdontogram = null;
         workOdontograms = const {};
+        odontogramLoadFailed = false;
       }
       error = null;
     });
@@ -188,6 +190,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       var available = registry;
       var caps = odontoCaps;
       PatientOdontogramData? loadedPatientOdonto;
+      var odontoFailed = false;
       var loadedWorkOdontos = <String, WorkOdontogramData>{};
       if (id != null) {
         rows.addAll(await repo.order(token, id));
@@ -203,6 +206,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                         err.code == 'UNAUTHENTICATED') {
                       throw err;
                     }
+                    odontoFailed = true;
                     return null;
                   }),
           ]);
@@ -234,8 +238,9 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
               );
             } on ApiTransportError catch (e) {
               if (e.code == 'UNAUTHENTICATED') rethrow;
+              odontoFailed = true;
             } on Object {
-              // Keep patient profile accessible even if odontogram fails to load.
+              odontoFailed = true;
             }
           }
         }
@@ -288,6 +293,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         profile = info;
         patientOdontogram = loadedPatientOdonto;
         workOdontograms = Map.unmodifiable(loadedWorkOdontos);
+        odontogramLoadFailed = odontoFailed;
         if (identity != null) overview = identity;
         report = reportData;
         items = rows;
@@ -304,6 +310,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         profile = null;
         patientOdontogram = null;
         workOdontograms = const {};
+        odontogramLoadFailed = false;
         loading = false;
         error = e is ApiTransportError
             ? e.message
@@ -311,6 +318,30 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       });
     }
   }
+
+  Future<void> _retryOdontogram() async {
+    if (odontogramRetrying) return;
+    setState(() => odontogramRetrying = true);
+    try {
+      await _load(quiet: true);
+    } finally {
+      if (mounted) setState(() => odontogramRetrying = false);
+    }
+  }
+
+  Widget _odontogramWarning() => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Não foi possível carregar todos os odontogramas.'),
+        TextButton(
+          onPressed: odontogramRetrying ? null : _retryOdontogram,
+          child: Text(odontogramRetrying ? 'A consultar…' : 'Tentar novamente'),
+        ),
+      ],
+    ),
+  );
 
   List<ClinicEntry> get _filtered {
     final q = search.text.toLowerCase().trim();
@@ -504,7 +535,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
             key: ValueKey('work-odontogram-${work.id}'),
             workId: work.id,
             initialTeeth: workOdonto.teeth,
-            editable: odontoCaps.odontogramWritesEnabled &&
+            editable:
+                odontoCaps.odontogramWritesEnabled &&
                 (o.status == 'Novo' || o.status == 'Por aceitar'),
             onSave: (teeth) async {
               final saved = await odontoRepo.saveWorkOdontogram(
@@ -514,10 +546,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
               );
               if (mounted) {
                 setState(() {
-                  workOdontograms = {
-                    ...workOdontograms,
-                    work.id: saved,
-                  };
+                  workOdontograms = {...workOdontograms, work.id: saved};
                 });
               }
               return saved;
@@ -888,9 +917,17 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                         key: ValueKey('${tab.name}.${person?.id}.$orderId'),
                         padding: const EdgeInsets.only(bottom: 32),
                         children: orderId != null
-                            ? [if (offline) const SyncView(), ..._order()]
+                            ? [
+                                if (offline) const SyncView(),
+                                if (odontogramLoadFailed) _odontogramWarning(),
+                                ..._order(),
+                              ]
                             : person != null
-                            ? [if (offline) const SyncView(), ..._person()]
+                            ? [
+                                if (offline) const SyncView(),
+                                if (odontogramLoadFailed) _odontogramWarning(),
+                                ..._person(),
+                              ]
                             : tab == _Tab.home
                             ? _home(sync)
                             : tab == _Tab.reports
