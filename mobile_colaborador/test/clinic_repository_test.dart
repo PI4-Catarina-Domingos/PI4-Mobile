@@ -69,11 +69,13 @@ void main() {
         };
         if (req.url.path.endsWith('/orders')) {
           expect(req.url.queryParameters['patientId'], 'p1');
-          return http.Response(
-            jsonEncode({
-              'data': [detail],
-              'page': {'hasMore': false},
-            }),
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'data': [detail],
+                'page': {'hasMore': false},
+              }),
+            ),
             200,
           );
         }
@@ -95,6 +97,72 @@ void main() {
         repo.order('scoped', 'other'),
         throwsA(isA<ApiTransportError>()),
       );
+    },
+  );
+
+  test(
+    'clinic report applies the scoped date range and parses details',
+    () async {
+      Map<String, String>? query;
+      final client = MockClient((req) async {
+        query = req.url.queryParameters;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'data': {
+                'filters': {
+                  'clinicId': 'clinic',
+                  'from': '2026-01-01',
+                  'to': '2026-01-31',
+                },
+                'summary': [
+                  {
+                    'clinicId': 'clinic',
+                    'clinicName': 'Clínica A',
+                    'totalOrders': 2,
+                    'totalWorks': 3,
+                    'distinctDoctors': 1,
+                    'distinctPatients': 2,
+                    'associatedUsers': 1,
+                    'lastOrderAt': '2026-01-31T10:00:00Z',
+                  },
+                ],
+                'byWorkType': [
+                  {'clinicId': 'clinic', 'workType': 'Coroa', 'totalWorks': 3},
+                ],
+                'monthly': [
+                  {
+                    'clinicId': 'clinic',
+                    'month': '2026-01-01T00:00:00Z',
+                    'totalOrders': 2,
+                    'totalWorks': 3,
+                  },
+                ],
+              },
+            }),
+          ),
+          200,
+        );
+      });
+      final repo = ClinicRepository(
+        Pi4ApiClient(baseUrl: 'https://example.test/api/v1', client: client),
+      );
+
+      final report = await repo.report(
+        'synthetic',
+        'clinic',
+        from: DateTime(2026, 1, 1),
+        to: DateTime(2026, 1, 31),
+      );
+
+      expect(query, {
+        'clinicId': 'clinic',
+        'from': '2026-01-01',
+        'to': '2026-01-31',
+      });
+      expect(report.summary.single.totalWorks, 3);
+      expect(report.byWorkType.single.workType, 'Coroa');
+      expect(report.monthly.single.totalOrders, 2);
     },
   );
 

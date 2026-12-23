@@ -96,6 +96,31 @@ class ClinicRepository {
     return ClinicOverview(clinic, summary.single);
   }
 
+  Future<ClinicReport> report(
+    String token,
+    String clinicId, {
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final body = await _get(
+      token,
+      'clinics/reports',
+      query: {
+        'clinicId': clinicId,
+        if (from != null) 'from': _dateOnly(from),
+        if (to != null) 'to': _dateOnly(to),
+      },
+    );
+    try {
+      return ClinicReport.parse(body['data'] as Map<String, dynamic>, clinicId);
+    } on Object {
+      throw const ApiTransportError(
+        'INVALID_RESPONSE',
+        'Dados do relatório em formato inválido.',
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> person(
     String token,
     ClinicSection section,
@@ -222,6 +247,141 @@ class ClinicRepository {
         );
       }
     }
+  }
+}
+
+String _dateOnly(DateTime value) {
+  String pad(int number) => number.toString().padLeft(2, '0');
+  return '${value.year.toString().padLeft(4, '0')}-${pad(value.month)}-${pad(value.day)}';
+}
+
+class ClinicReport {
+  const ClinicReport({
+    required this.clinicId,
+    required this.from,
+    required this.to,
+    required this.summary,
+    required this.byWorkType,
+    required this.monthly,
+  });
+
+  final String clinicId;
+  final DateTime? from, to;
+  final List<ClinicReportSummary> summary;
+  final List<ClinicReportWorkType> byWorkType;
+  final List<ClinicReportMonthly> monthly;
+
+  factory ClinicReport.parse(Map<String, dynamic> row, String clinicId) {
+    final filters = row['filters'] as Map<String, dynamic>;
+    final summary = row['summary'] as List;
+    final byWorkType = row['byWorkType'] as List;
+    final monthly = row['monthly'] as List;
+    final parsedSummary = [
+      for (final item in summary)
+        ClinicReportSummary.parse(item as Map<String, dynamic>),
+    ];
+    if (filters['clinicId'] != clinicId ||
+        parsedSummary.any((item) => item.clinicId != clinicId)) {
+      throw const FormatException();
+    }
+    return ClinicReport(
+      clinicId: clinicId,
+      from: DateTime.tryParse(filters['from'] ?? ''),
+      to: DateTime.tryParse(filters['to'] ?? ''),
+      summary: parsedSummary,
+      byWorkType: [
+        for (final item in byWorkType)
+          ClinicReportWorkType.parse(item as Map<String, dynamic>, clinicId),
+      ],
+      monthly: [
+        for (final item in monthly)
+          ClinicReportMonthly.parse(item as Map<String, dynamic>, clinicId),
+      ],
+    );
+  }
+}
+
+class ClinicReportSummary {
+  const ClinicReportSummary({
+    required this.clinicId,
+    required this.clinicName,
+    required this.totalOrders,
+    required this.totalWorks,
+    required this.distinctDoctors,
+    required this.distinctPatients,
+    required this.associatedUsers,
+    required this.lastOrderAt,
+  });
+
+  final String clinicId, clinicName;
+  final int totalOrders,
+      totalWorks,
+      distinctDoctors,
+      distinctPatients,
+      associatedUsers;
+  final DateTime? lastOrderAt;
+
+  factory ClinicReportSummary.parse(Map<String, dynamic> row) =>
+      ClinicReportSummary(
+        clinicId: row['clinicId'] as String,
+        clinicName: row['clinicName'] as String,
+        totalOrders: row['totalOrders'] as int,
+        totalWorks: row['totalWorks'] as int,
+        distinctDoctors: row['distinctDoctors'] as int,
+        distinctPatients: row['distinctPatients'] as int,
+        associatedUsers: row['associatedUsers'] as int,
+        lastOrderAt: DateTime.tryParse(row['lastOrderAt'] ?? ''),
+      );
+}
+
+class ClinicReportWorkType {
+  const ClinicReportWorkType({
+    required this.clinicId,
+    required this.workType,
+    required this.totalWorks,
+  });
+
+  final String clinicId, workType;
+  final int totalWorks;
+
+  factory ClinicReportWorkType.parse(
+    Map<String, dynamic> row,
+    String clinicId,
+  ) {
+    final parsed = ClinicReportWorkType(
+      clinicId: row['clinicId'] as String,
+      workType: row['workType'] as String,
+      totalWorks: row['totalWorks'] as int,
+    );
+    if (parsed.clinicId != clinicId || parsed.workType.trim().isEmpty) {
+      throw const FormatException();
+    }
+    return parsed;
+  }
+}
+
+class ClinicReportMonthly {
+  const ClinicReportMonthly({
+    required this.clinicId,
+    required this.month,
+    required this.totalOrders,
+    required this.totalWorks,
+  });
+
+  final String clinicId;
+  final DateTime month;
+  final int totalOrders, totalWorks;
+
+  factory ClinicReportMonthly.parse(Map<String, dynamic> row, String clinicId) {
+    final month = DateTime.tryParse(row['month'] as String);
+    final parsed = ClinicReportMonthly(
+      clinicId: row['clinicId'] as String,
+      month: month ?? (throw const FormatException()),
+      totalOrders: row['totalOrders'] as int,
+      totalWorks: row['totalWorks'] as int,
+    );
+    if (parsed.clinicId != clinicId) throw const FormatException();
+    return parsed;
   }
 }
 

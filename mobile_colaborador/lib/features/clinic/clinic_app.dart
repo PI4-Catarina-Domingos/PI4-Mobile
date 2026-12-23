@@ -37,6 +37,7 @@ enum _Tab {
   doctors('Médicos', Icons.medical_services_outlined),
   patients('Pacientes', Icons.people_outline),
   orders('Encomendas', Icons.inventory_2_outlined),
+  reports('Relatórios', Icons.analytics_outlined),
   profile('Perfil', Icons.person_outline);
 
   const _Tab(this.label, this.icon);
@@ -73,10 +74,12 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
   String get clinic => widget.session.user.clinicId!;
   _Tab tab = _Tab.home;
   ClinicOverview? overview;
+  ClinicReport? report;
   ClinicEntry? person;
   Map<String, dynamic>? profile;
   String? orderId, status, error;
   bool registry = false, registered = false, loading = true;
+  DateTime? reportFrom, reportTo;
   List<ClinicEntry> items = [];
   final search = TextEditingController();
   int revision = 0, syncCount = 0;
@@ -155,6 +158,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
       final selected = person;
       final rows = <ClinicEntry>[];
       ClinicOverview? identity;
+      ClinicReport? reportData;
       Map<String, dynamic>? info;
       var available = registry;
       if (id != null) {
@@ -190,6 +194,13 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
             rows.addAll(await repo.load(token, ClinicSection.doctors));
           case _Tab.orders:
             rows.addAll(await repo.load(token, ClinicSection.orders));
+          case _Tab.reports:
+            reportData = await repo.report(
+              token,
+              clinic,
+              from: reportFrom,
+              to: reportTo,
+            );
           case _Tab.patients:
             available = await repo.hasRegistry(token);
             if (!mounted || version != revision) return;
@@ -209,6 +220,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         if (!available) registered = false;
         profile = info;
         if (identity != null) overview = identity;
+        report = reportData;
         items = rows;
         loading = false;
       });
@@ -456,6 +468,110 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
     ];
   }
 
+  Future<void> _pickReportRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDateRange: reportFrom == null || reportTo == null
+          ? null
+          : DateTimeRange(start: reportFrom!, end: reportTo!),
+      helpText: 'PERÍODO DO RELATÓRIO',
+      cancelText: 'Cancelar',
+      confirmText: 'Aplicar',
+    );
+    if (range == null || !mounted) return;
+    setState(() {
+      reportFrom = range.start;
+      reportTo = range.end;
+    });
+    await _load();
+  }
+
+  Future<void> _clearReportRange() async {
+    setState(() {
+      reportFrom = null;
+      reportTo = null;
+    });
+    await _load();
+  }
+
+  List<Widget> _reports() {
+    final data = report!;
+    final summary = data.summary;
+    final totals = summary.fold(
+      (orders: 0, works: 0, doctors: 0, patients: 0),
+      (current, row) => (
+        orders: current.orders + row.totalOrders,
+        works: current.works + row.totalWorks,
+        doctors: current.doctors + row.distinctDoctors,
+        patients: current.patients + row.distinctPatients,
+      ),
+    );
+    final localizations = MaterialLocalizations.of(context);
+    final period = data.from == null && data.to == null
+        ? 'Todo o histórico'
+        : '${data.from == null ? 'Início' : localizations.formatMediumDate(data.from!)} — '
+              '${data.to == null ? 'Atual' : localizations.formatMediumDate(data.to!)}';
+
+    return [
+      const Eyebrow('RELATÓRIOS / CLIENTES E CLÍNICAS'),
+      Text(
+        'Atividade da clínica',
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: _pickReportRange,
+        icon: const Icon(Icons.date_range_outlined),
+        label: Text(period),
+      ),
+      if (reportFrom != null || reportTo != null)
+        TextButton(
+          onPressed: _clearReportRange,
+          child: const Text('Limpar período'),
+        ),
+      const SectionTitle('Resumo'),
+      DashboardFigures({
+        'Encomendas': totals.orders,
+        'Trabalhos': totals.works,
+        'Médicos': totals.doctors,
+        'Pacientes': totals.patients,
+      }),
+      const SectionTitle('Por tipo de trabalho'),
+      if (data.byWorkType.isEmpty)
+        const Text('Sem tipos de trabalho registados.')
+      else
+        for (final row in data.byWorkType)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(row.workType),
+            trailing: Text(
+              '${row.totalWorks}',
+              style: const TextStyle(
+                fontFamily: 'IBM Plex Mono',
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      const SectionTitle('Evolução mensal'),
+      if (data.monthly.isEmpty)
+        const Text('Sem atividade mensal registada.')
+      else
+        for (final row in data.monthly)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(localizations.formatMediumDate(row.month)),
+            subtitle: Text(
+              '${row.totalOrders} ${row.totalOrders == 1 ? 'encomenda' : 'encomendas'}',
+            ),
+            trailing: Text(
+              '${row.totalWorks} ${row.totalWorks == 1 ? 'trabalho' : 'trabalhos'}',
+            ),
+          ),
+    ];
+  }
+
   Widget _directory({required bool offline}) {
     final results = _filtered;
     return CustomScrollView(
@@ -619,6 +735,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
                             ? [if (offline) const SyncView(), ..._person()]
                             : tab == _Tab.home
                             ? _home(sync)
+                            : tab == _Tab.reports
+                            ? _reports()
                             : _profile(),
                       ),
               ),

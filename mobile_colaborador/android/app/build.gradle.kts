@@ -1,15 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val releaseKeyProperties = java.util.Properties().apply {
-    val keyPropertiesFile = rootProject.file("key.properties")
-    if (keyPropertiesFile.exists()) {
-        keyPropertiesFile.inputStream().use { load(it) }
+val releaseKeyProperties = Properties()
+val keyPropertiesFile = rootProject.file("key.properties")
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.inputStream().use { stream ->
+        releaseKeyProperties.load(stream)
     }
 }
+
 val releaseSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
 if (releaseKeyProperties.isNotEmpty()) {
     val missingReleaseSigningKeys = releaseSigningKeys.filter {
