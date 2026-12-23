@@ -28,9 +28,19 @@ class ClinicEntry {
     this.patientId,
     this.workCount,
     this.reference,
+    this.gender,
+    this.age,
+    this.birthDate,
+    this.phone,
+    this.email,
+    this.nif,
+    this.notes,
+    this.updatedAt,
   });
   final String? doctor, status, patientId;
-  final DateTime? createdAt;
+  final String? gender, birthDate, phone, email, nif, notes;
+  final int? age;
+  final DateTime? createdAt, updatedAt;
   final int? workCount;
   final WorkReference? reference;
 
@@ -62,7 +72,33 @@ class ClinicEntry {
     final name = row['name'] as String;
     if (id.isEmpty || name.trim().isEmpty) throw const FormatException();
     if (section == ClinicSection.records) {
-      return ClinicEntry(id, name, 'Ficha · $id');
+      final gender = row['gender'] as String?;
+      final age = row['age'] is int ? row['age'] as int : null;
+      final birthDate = row['birthDate'] as String?;
+      final phone = row['phone'] as String?;
+      final email = row['email'] as String?;
+      final nif = row['nif'] as String?;
+      final notes = row['notes'] as String?;
+      final parts = <String>[
+        if (gender != null && gender.trim().isNotEmpty) gender.trim(),
+        if (age != null) '$age anos',
+        if (nif != null && nif.trim().isNotEmpty) 'NIF ${nif.trim()}',
+        if (phone != null && phone.trim().isNotEmpty) phone.trim(),
+      ];
+      return ClinicEntry(
+        id,
+        name,
+        parts.isEmpty ? 'Ficha · $id' : parts.join(' · '),
+        createdAt: DateTime.tryParse(row['createdAt'] ?? ''),
+        gender: gender,
+        age: age,
+        birthDate: birthDate,
+        phone: phone,
+        email: email,
+        nif: nif,
+        notes: notes,
+        updatedAt: DateTime.tryParse(row['updatedAt'] ?? ''),
+      );
     }
     final description = section == ClinicSection.patients
         ? 'Encomenda ${row['orderId'] as String}'

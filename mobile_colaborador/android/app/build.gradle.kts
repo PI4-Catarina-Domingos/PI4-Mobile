@@ -1,16 +1,13 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val releaseKeyProperties = Properties()
-val keyPropertiesFile = rootProject.file("key.properties")
-if (keyPropertiesFile.exists()) {
-    keyPropertiesFile.inputStream().use { stream ->
-        releaseKeyProperties.load(stream)
+val releaseKeyProperties = java.util.Properties().apply {
+    val keyPropertiesFile = rootProject.file("key.properties")
+    if (keyPropertiesFile.exists()) {
+        keyPropertiesFile.inputStream().use { load(it) }
     }
 }
 
@@ -50,8 +47,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.mobile_colaborador"
+        applicationId = if (pi4Environment == "local") "com.example.mobile_colaborador"
+            else approvedApplicationId ?: "com.example.mobile_colaborador"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -68,12 +65,13 @@ android {
     productFlavors {
         create("colaborador") {
             dimension = "area"
-            manifestPlaceholders["appLabel"] = "Catarina Domingos — Colaborador"
+            if (staging) applicationIdSuffix = ".staging"
+            manifestPlaceholders["appLabel"] = "Catarina Domingos — Colaborador$labelSuffix"
         }
         create("clinica") {
             dimension = "area"
-            applicationIdSuffix = ".clinica"
-            manifestPlaceholders["appLabel"] = "Catarina Domingos — Clínica"
+            applicationIdSuffix = if (staging) ".clinica.staging" else ".clinica"
+            manifestPlaceholders["appLabel"] = "Catarina Domingos — Clínica$labelSuffix"
         }
     }
 

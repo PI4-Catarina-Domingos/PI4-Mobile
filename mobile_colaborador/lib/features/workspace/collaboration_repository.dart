@@ -209,6 +209,34 @@ class ApiCollaborationRepository implements CollaborationRepository {
   const ApiCollaborationRepository(this._api);
 
   static const maxDocumentBytes = 50 * 1024 * 1024;
+  static const documentTypes = {
+    'pdf': 'application/pdf',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'stl': 'model/stl',
+  };
+
+  static String? _documentType(String name) {
+    final point = name.lastIndexOf('.');
+    if (point <= 0 ||
+        name.length > 255 ||
+        RegExp(r'[/\\\x00-\x1f\x7f]').hasMatch(name)) {
+      return null;
+    }
+    return documentTypes[name.substring(point + 1).toLowerCase()];
+  }
+
+  static Future<Uint8List> readDocument(Stream<Uint8List> chunks) async {
+    try {
+      final bytes = await readBoundedBytes(chunks, maxDocumentBytes);
+      if (bytes.isEmpty) throw CollaborationFailure.validation;
+      return bytes;
+    } on ApiTransportError {
+      throw CollaborationFailure.validation;
+    }
+  }
+
   final Pi4ApiClient _api;
 
   Future<List<dynamic>> _all(String path, String token) async {
@@ -275,7 +303,9 @@ class ApiCollaborationRepository implements CollaborationRepository {
     String fileName,
     Uint8List bytes,
   ) async {
-    if (bytes.isEmpty || bytes.length > maxDocumentBytes) {
+    if (_documentType(fileName) == null ||
+        bytes.isEmpty ||
+        bytes.length > maxDocumentBytes) {
       throw CollaborationFailure.validation;
     }
     try {
@@ -298,17 +328,36 @@ class ApiCollaborationRepository implements CollaborationRepository {
     String workId,
     WorkDocument document,
   ) async {
+    if (document.sizeBytes <= 0 ||
+        document.sizeBytes > maxDocumentBytes ||
+        _documentType(document.name) != document.mediaType) {
+      throw CollaborationFailure.validation;
+    }
     final response = await _send(
       'GET',
       'works/$workId/documents/${document.id}',
       token: token,
+      maxResponseBytes: document.sizeBytes,
     );
     if (response.statusCode != 200) _throwForStatus(response.statusCode);
-    return FilePickerSave.save(
-      document.name,
-      response.bodyBytes,
-      document.mediaType,
-    );
+    if (response.bodyBytes.length != document.sizeBytes ||
+        response.headers['content-type']
+                ?.split(';')
+                .first
+                .trim()
+                .toLowerCase() !=
+            document.mediaType) {
+      throw CollaborationFailure.communication;
+    }
+    try {
+      return await FilePickerSave.save(
+        document.name,
+        response.bodyBytes,
+        document.mediaType,
+      );
+    } on Object {
+      throw CollaborationFailure.communication;
+    }
   }
 
   @override
@@ -369,6 +418,7 @@ class ApiCollaborationRepository implements CollaborationRepository {
     required String token,
     Map<String, Object?>? data,
     Map<String, String>? query,
+    int? maxResponseBytes,
   }) async {
     try {
       return await _api.send(
@@ -377,6 +427,7 @@ class ApiCollaborationRepository implements CollaborationRepository {
         token: token,
         data: data,
         query: query,
+        maxResponseBytes: maxResponseBytes,
       );
     } on ApiTransportError {
       throw CollaborationFailure.communication;

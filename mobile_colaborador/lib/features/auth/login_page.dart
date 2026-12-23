@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api_environment.dart';
 import '../../core/theme.dart';
 import 'auth_session.dart';
 
@@ -138,6 +139,11 @@ class _LoginPageState extends State<LoginPage> {
                     children: [
                       if (widget.demoMode)
                         const Text('Demonstração de colaborador'),
+                      if (ApiEnvironment.name == 'staging')
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text('Staging · usar apenas dados sintéticos.'),
+                        ),
                       TextField(
                         controller: email,
                         enabled: !submitting,

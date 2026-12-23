@@ -194,6 +194,7 @@ class ProductionWorkDetailView extends StatelessWidget {
     required this.onBack,
     required this.onRetry,
     required this.onCommand,
+    this.odontogram,
     this.collaboration,
   });
 
@@ -205,6 +206,7 @@ class ProductionWorkDetailView extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onRetry;
   final ProductionCommand onCommand;
+  final Widget? odontogram;
   final Widget? collaboration;
 
   @override
@@ -423,6 +425,8 @@ class ProductionWorkDetailView extends StatelessWidget {
                   ],
                 ),
         ),
+        const SizedBox(height: 12),
+        ?odontogram,
         ?collaboration,
       ],
     );

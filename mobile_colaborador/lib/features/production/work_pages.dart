@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/fdi_odontogram.dart';
 import '../../core/theme.dart';
 import 'work.dart';
 
@@ -121,82 +122,13 @@ class WorkDetailPage extends StatelessWidget {
                 ),
               ),
             ),
-            Panel(
-              title: 'Odontograma FDI',
+            const Panel(
+              title: 'Odontograma FDI · demonstração sem dados clínicos',
               child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    const Text(
-                      'DIREITA',
-                      style: TextStyle(
-                        fontFamily: 'IBM Plex Mono',
-                        fontSize: 10,
-                        color: muted,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    LayoutBuilder(
-                      builder: (context, constraints) => Wrap(
-                        spacing: 3,
-                        runSpacing: 3,
-                        children: [
-                          for (final tooth in [
-                            18,
-                            17,
-                            16,
-                            15,
-                            14,
-                            13,
-                            12,
-                            11,
-                            21,
-                            22,
-                            23,
-                            24,
-                            25,
-                            26,
-                            27,
-                            28,
-                          ])
-                            Semantics(
-                              label: 'Dente $tooth',
-                              selected: [11, 12, 21].contains(tooth),
-                              child: Container(
-                                width: (constraints.maxWidth - 21) / 8,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: [11, 12, 21].contains(tooth)
-                                      ? gold
-                                      : Colors.white,
-                                  border: Border.all(color: line),
-                                ),
-                                child: Column(
-                                  children: [
-                                    const ToothIcon(color: ink),
-                                    Text(
-                                      '$tooth',
-                                      style: const TextStyle(fontSize: 10),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'ESQUERDA',
-                      style: TextStyle(
-                        fontFamily: 'IBM Plex Mono',
-                        fontSize: 10,
-                        color: muted,
-                      ),
-                    ),
-                  ],
+                padding: EdgeInsets.all(12),
+                child: FdiOdontogram(
+                  dentition: FdiDentition.permanent,
+                  selected: {},
                 ),
               ),
             ),
