@@ -111,6 +111,7 @@ void main() {
     expect(caps.patientRecords, isTrue);
     expect(caps.patientDetails, isTrue);
     expect(caps.odontogram, isTrue);
+    expect(caps.odontogramWritesEnabled, isFalse);
 
     final patientOdonto = await repo.patientOdontogram('tok', 'p1');
     expect(patientOdonto.teeth.single.fdiCode, 11);
@@ -244,6 +245,7 @@ void main() {
               'patientRecords': true,
               'patientDetails': true,
               'odontogram': true,
+              'odontogramWritesEnabled': true,
             },
           });
         }

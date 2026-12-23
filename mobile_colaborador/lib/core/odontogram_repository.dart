@@ -28,16 +28,19 @@ class OdontogramCapabilities {
     required this.patientRecords,
     required this.patientDetails,
     required this.odontogram,
+    this.odontogramWritesEnabled = false,
   });
 
   const OdontogramCapabilities.disabled()
     : patientRecords = false,
       patientDetails = false,
-      odontogram = false;
+      odontogram = false,
+      odontogramWritesEnabled = false;
 
   final bool patientRecords;
   final bool patientDetails;
   final bool odontogram;
+  final bool odontogramWritesEnabled;
 
   factory OdontogramCapabilities.fromJson(Object? value) {
     if (value is! Map<String, dynamic>) {
@@ -47,6 +50,7 @@ class OdontogramCapabilities {
       patientRecords: value['patientRecords'] == true,
       patientDetails: value['patientDetails'] == true,
       odontogram: value['odontogram'] == true,
+      odontogramWritesEnabled: value['odontogramWritesEnabled'] == true,
     );
   }
 }

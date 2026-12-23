@@ -492,7 +492,8 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
             key: ValueKey('work-odontogram-${work.id}'),
             workId: work.id,
             initialTeeth: workOdonto.teeth,
-            editable: o.status == 'Novo' || o.status == 'Por aceitar',
+            editable: odontoCaps.odontogramWritesEnabled &&
+                (o.status == 'Novo' || o.status == 'Por aceitar'),
             onSave: (teeth) async {
               final saved = await odontoRepo.saveWorkOdontogram(
                 token,
