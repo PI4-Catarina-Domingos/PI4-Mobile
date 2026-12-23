@@ -2,6 +2,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_colaborador/core/mobile_sync.dart';
 
 void main() {
+  test('only authorized operational fields reach the offline cache', () async {
+    for (final clinic in [true, false]) {
+      final snapshot = await Snapshot([], {}).update(
+        (_) async => {
+          'cursor': 'v1',
+          'serverAt': '2026-12-22T10:00:00Z',
+          'ids': ['order'],
+          'versions': {'order': 'r1'},
+          'changes': [
+            {
+              'id': 'order',
+              'status': clinic ? 'Novo' : 'AVAILABLE',
+              'workCount': 3,
+              'revision': 1,
+              'patient': {'name': 'synthetic'},
+              'notes': ['private'],
+              'document': 'synthetic.pdf',
+            },
+          ],
+        },
+        clinic: clinic,
+      );
+      expect(snapshot.rows.single, {
+        'id': 'order',
+        'status': clinic ? 'Novo' : 'AVAILABLE',
+        if (clinic) 'workCount': 3 else 'revision': 1,
+      });
+    }
+  });
+
+  test('a newer revision must not reuse unchanged cached data', () async {
+    final previous = Snapshot(
+      [
+        {
+          'versions': {'order': 'r1'},
+          'rows': [
+            {'id': 'order', 'status': 'Novo'},
+          ],
+        },
+      ],
+      {'cursor': 'v1'},
+    );
+    await expectLater(
+      previous.update(
+        (_) async => {
+          'cursor': 'v2',
+          'serverAt': '2026-12-22T10:00:00Z',
+          'ids': ['order'],
+          'versions': {'order': 'r2'},
+          'changes': [],
+        },
+        clinic: true,
+      ),
+      throwsFormatException,
+    );
+    expect(previous.state['cursor'], 'v1');
+  });
+
   test(
     'full snapshot, page replacement, incremental updates and deletion',
     () async {

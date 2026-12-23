@@ -11,6 +11,7 @@ import 'package:mobile_colaborador/core/api_client.dart';
 import 'package:mobile_colaborador/core/mobile_sync.dart';
 import 'package:mobile_colaborador/features/auth/api_auth_repository.dart';
 import 'package:mobile_colaborador/features/auth/auth_session.dart';
+import 'package:mobile_colaborador/features/production/production_widgets.dart';
 import 'package:mobile_colaborador/features/workspace/collaboration_repository.dart';
 
 const apiBaseUrl = String.fromEnvironment('PI4_API_BASE_URL');
@@ -239,6 +240,18 @@ void main() {
       await center(tester, 'Concluir etapa');
       await tester.tap(find.text('Concluir etapa'));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ProductionWorkDetailView>(
+              find.byType(ProductionWorkDetailView),
+            )
+            .detail
+            ?.stages
+            .first
+            .status,
+        'COMPLETED',
+        reason: 'Confirmar a conclusão antes de reiniciar',
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const CollaboratorApp());
@@ -260,13 +273,38 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nome na captura'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      final restored = tester.widget<ProductionWorkDetailView>(
+        find.byType(ProductionWorkDetailView),
+      );
+      expect(
+        restored.detail?.stages.first.status,
+        'COMPLETED',
+        reason: restored.error ?? 'Confirmação da etapa persistida',
+      );
+      // Stages are lazy ListView children on smaller Android screens.
+      await tester.scrollUntilVisible(
+        find.text('Etapas'),
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Concluída'), findsOneWidget);
       expect(find.text('Preparação'), findsOneWidget);
       expect(find.text('Retomar execução'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Notas e documentos privados'),
         400,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.pumpAndSettle();
       expect(

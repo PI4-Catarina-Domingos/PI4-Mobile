@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mobile_colaborador/core/mobile_store.dart';
 import 'package:mobile_colaborador/core/mobile_sync.dart';
+import 'package:mobile_colaborador/features/auth/auth_session.dart';
 import 'package:mobile_colaborador/features/clinic/clinic_app.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -10,6 +11,47 @@ import 'package:uuid/uuid.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final endpoint = Uri.tryParse(
+    const String.fromEnvironment('PI4_API_BASE_URL'),
+  );
+  if (endpoint?.host != '10.0.2.2' ||
+      !const String.fromEnvironment('PI4_TEST_EMAIL')
+          .endsWith('@example.test')) {
+    throw StateError('Use o ensaio Android isolado de PI4-Django.');
+  }
+
+  testWidgets('forgetting an offline session also removes its unopened cache', (
+    tester,
+  ) async {
+    const url = 'http://127.0.0.1:1/api/v1/';
+    final vault = MobileVault(url, AccountRole.clinic);
+    final saved = await vault.save(
+      AuthSession(
+        user: const AuthIdentity(
+          id: 'synthetic-user',
+          displayName: 'Teste offline',
+          role: AccountRole.clinic,
+          clinicId: 'synthetic-clinic',
+          canCreateOrders: false,
+          canCreateWorks: false,
+        ),
+        token: 'synthetic-local-only',
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        isDemo: false,
+      ),
+    );
+    final store = await MobileStore.open(saved);
+    final file = store.db.path;
+    await store.db.close();
+    expect(await databaseExists(file), isTrue);
+    await tester.pumpWidget(const ClinicApp(baseUrl: url));
+    await tester.pumpAndSettle(const Duration(milliseconds: 150));
+    await tester.tap(find.text('Esquecer sessão'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 150));
+    expect(find.text('Entrar →'), findsOneWidget);
+    expect(await vault.read(), isNull);
+    expect(await databaseExists(file), isFalse);
+  });
 
   testWidgets('SQLite upgrades an isolated v1 database without losing rows', (
     t,

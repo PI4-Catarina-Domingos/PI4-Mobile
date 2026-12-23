@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/mobile_sync.dart';
+import '../../core/odontogram_panel.dart';
+import '../../core/odontogram_repository.dart';
 import '../../core/sync_view.dart';
 import '../auth/api_auth_repository.dart';
 import '../auth/auth_session.dart';
@@ -53,6 +55,7 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
     with WidgetsBindingObserver {
   late final ProductionController _production;
   late final CollaborationRepository? _collaboration;
+  late final OdontogramRepository? _odontogram;
   WorkspaceTab _tab = WorkspaceTab.home;
   Timer? _timer;
   Timer? _searchDebounce;
@@ -143,6 +146,9 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
         (auth is ApiAuthRepository
             ? ApiCollaborationRepository(auth.apiClient)
             : null);
+    _odontogram = auth is ApiAuthRepository
+        ? OdontogramRepository(auth.apiClient)
+        : null;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_production.refresh());
     _startPolling();
@@ -368,6 +374,14 @@ class _ApiWorkspaceState extends State<ApiWorkspace>
             onBack: _backFromWork,
             onRetry: () => unawaited(_production.openWork(workId)),
             onCommand: _executeCommand,
+            odontogram: LazyWorkOdontogramPanel(
+              repository: _odontogram,
+              token: widget.session.token,
+              workId: workId,
+              onSessionExpired: () => widget.onSessionRejected(
+                'A sessão expirou ou foi revogada. Inicie sessão novamente.',
+              ),
+            ),
             collaboration: WorkCollaborationPanel(
               repository: _collaboration,
               token: widget.session.token,
