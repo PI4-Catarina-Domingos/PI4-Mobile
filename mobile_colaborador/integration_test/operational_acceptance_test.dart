@@ -46,6 +46,7 @@ void main() {
       await tester.tap(find.text('Entrar →'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.textContaining('Olá,'), findsOneWidget);
+      await captureEvidence(tester, 'collab_home');
 
       await tester.tap(find.widgetWithText(NavigationDestination, 'Trabalhos'));
       await tester.pumpAndSettle();
@@ -108,6 +109,7 @@ void main() {
       await tester.tap(find.text('Nome na captura'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.text('Assumir etapa'), findsOneWidget);
+      await captureEvidence(tester, 'collab_ready');
       final apiAuth = ApiAuthRepository(baseUrl: apiBaseUrl);
       final session = await apiAuth.login(testEmail, testPassword);
       final recipientAuth = ApiAuthRepository(baseUrl: apiBaseUrl);
@@ -235,6 +237,7 @@ void main() {
         findsOneWidget,
       );
       await center(tester, 'Retomar execução');
+      await captureEvidence(tester, 'collab_pause');
       await tester.tap(find.text('Retomar execução'));
       await tester.pumpAndSettle();
       await center(tester, 'Concluir etapa');
@@ -318,6 +321,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nova nota no trabalho'), findsOneWidget);
       expect(find.text('Novo documento no trabalho'), findsOneWidget);
+      await captureEvidence(tester, 'collab_alerts');
       await tester.tap(find.text('Marcar todas como lidas'));
       await tester.pumpAndSettle();
       expect(find.text('0 por ler'), findsOneWidget);
@@ -445,4 +449,12 @@ Future<void> center(WidgetTester tester, String label) async {
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
   await tester.pumpAndSettle();
   expect(finder.hitTestable(), findsOneWidget);
+}
+
+// Optional evidence for the isolated Android acceptance fixtures only.
+Future<void> captureEvidence(WidgetTester tester, String name) async {
+  if (!const bool.fromEnvironment('PI4_CAPTURE_EVIDENCE')) return;
+  await tester.pumpAndSettle();
+  debugPrint('PT3_CAPTURE $name');
+  await Future<void>.delayed(const Duration(seconds: 3));
 }
