@@ -1,16 +1,35 @@
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val releaseKeyProperties = java.util.Properties().apply {
+// Read the same build-time environment as Dart. Never include secrets in
+// dart-defines, they are embedded in the installed application.
+val pi4Environment = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(',').filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    .lastOrNull { it.startsWith("PI4_ENV=") }?.substringAfter('=') ?: "local"
+require(pi4Environment in setOf("local", "staging", "production")) {
+    "Invalid PI4_ENV."
+}
+val staging = pi4Environment == "staging"
+val labelSuffix = if (staging) " (staging)" else ""
+val approvedApplicationId = providers.environmentVariable("PI4_ANDROID_APPLICATION_ID").orNull
+if (pi4Environment == "production") {
+    require(!approvedApplicationId.isNullOrBlank() && !approvedApplicationId.startsWith("com.example.")) {
+        "Production requires the approved PI4_ANDROID_APPLICATION_ID."
+    }
+}
+val releaseKeyProperties = Properties().apply {
     val keyPropertiesFile = rootProject.file("key.properties")
     if (keyPropertiesFile.exists()) {
         keyPropertiesFile.inputStream().use { load(it) }
     }
 }
-
 val releaseSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
 if (releaseKeyProperties.isNotEmpty()) {
     val missingReleaseSigningKeys = releaseSigningKeys.filter {

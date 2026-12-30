@@ -118,6 +118,7 @@ void main() {
       await first.refresh();
       await settle();
       expect(first.rows, hasLength(1));
+      await captureEvidence(tester, 'clinic_home');
       expect(first.rows.single.keys, isNot(contains('patient')));
       final file = first.store.db.path;
       final encrypted = await first.store.db.query('snapshot');
@@ -133,6 +134,7 @@ void main() {
       expect(find.text('Dra. Clínica B'), findsNothing);
       await tap('Dra. Clínica A');
       expect(find.text('TEST-A'), findsOneWidget);
+      await captureEvidence(tester, 'clinic_doctor');
       await tester.binding.handlePopRoute();
       await settle();
       expect(find.byType(TextField), findsOneWidget);
@@ -142,7 +144,22 @@ void main() {
         await tap('Fichas');
         await tap('Paciente A');
         expect(find.text('FICHA DE PACIENTE'), findsOneWidget);
-        await tester.tap(find.text('Paciente A').last);
+        await captureEvidence(tester, 'clinic_patient');
+        // The record header repeats the patient's name. The associated order
+        // can be outside the viewport below the read-only odontogram.
+        final order = find.widgetWithText(ListTile, 'Paciente A');
+        await tester.scrollUntilVisible(
+          order,
+          180,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await settle();
+        await tester.tap(order);
         await settle();
       } else {
         await tap('Paciente A');
@@ -159,6 +176,7 @@ void main() {
       );
       await settle();
       expect(find.text('Trabalho A'), findsOneWidget);
+      await captureEvidence(tester, 'clinic_work');
       expect(find.text('Trabalho B'), findsNothing);
       expect(find.text('Etapa interna'), findsNothing);
       await tab('Encomendas');
@@ -188,4 +206,12 @@ void main() {
       expect(find.text('Paciente B'), findsNothing);
     },
   );
+}
+
+// Optional evidence for the isolated Android acceptance fixtures only.
+Future<void> captureEvidence(WidgetTester tester, String name) async {
+  if (!const bool.fromEnvironment('PI4_CAPTURE_EVIDENCE')) return;
+  await tester.pumpAndSettle();
+  debugPrint('PT3_CAPTURE $name');
+  await Future<void>.delayed(const Duration(seconds: 3));
 }

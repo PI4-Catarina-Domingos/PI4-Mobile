@@ -37,12 +37,18 @@ Push-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 try {
     flutter pub get --enforce-lockfile
     if ($LASTEXITCODE -ne 0) { throw 'Dependency restore failed.' }
+    $lockHash = (Get-FileHash -LiteralPath 'pubspec.lock' -Algorithm SHA256).Hash
+    # Release builds must regenerate the Android plugin registrant without dev plugins.
+    $pubMode = if ($mode -eq 'release') { '--pub' } else { '--no-pub' }
     $dest = "build/pi4/$Environment"
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
     foreach ($flavor in @('colaborador', 'clinica')) {
-        flutter build apk "--$mode" --no-pub --flavor $flavor `
+        flutter build apk "--$mode" $pubMode --flavor $flavor `
             "--dart-define=PI4_ENV=$Environment" "--dart-define=PI4_API_BASE_URL=$api"
         if ($LASTEXITCODE -ne 0) { throw "Build failed for $flavor." }
+        if ((Get-FileHash -LiteralPath 'pubspec.lock' -Algorithm SHA256).Hash -ne $lockHash) {
+            throw 'Dependency lockfile changed during build.'
+        }
         $artifact = "$dest/$flavor-$Environment-$mode.apk"
         Copy-Item -LiteralPath "build/app/outputs/flutter-apk/app-$flavor-$mode.apk" -Destination $artifact
         Get-FileHash -LiteralPath $artifact -Algorithm SHA256
