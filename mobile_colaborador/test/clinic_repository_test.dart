@@ -7,6 +7,23 @@ import 'package:mobile_colaborador/core/api_client.dart';
 import 'package:mobile_colaborador/features/clinic/clinic_repository.dart';
 
 void main() {
+  test('monthly report accepts Django months and keeps clinic scope', () {
+    ClinicReportMonthly parse(String month, {String clinic = 'A'}) =>
+        ClinicReportMonthly.parse({
+          'clinicId': clinic,
+          'month': month,
+          'totalOrders': 1,
+          'totalWorks': 2,
+        }, 'A');
+
+    expect(parse('2026-12').month, DateTime(2026, 12));
+    expect(parse('2027-01-01T00:00:00Z').month, DateTime.utc(2027));
+    for (final invalid in ['2026-00', '2026-13', '2026-1', 'invalid']) {
+      expect(() => parse(invalid), throwsFormatException);
+    }
+    expect(() => parse('2026-12', clinic: 'B'), throwsFormatException);
+  });
+
   test(
     'clinic follows scoped pages and keeps separate orders for identical names',
     () async {
@@ -133,7 +150,7 @@ void main() {
                 'monthly': [
                   {
                     'clinicId': 'clinic',
-                    'month': '2026-01-01T00:00:00Z',
+                    'month': '2026-01',
                     'totalOrders': 2,
                     'totalWorks': 3,
                   },

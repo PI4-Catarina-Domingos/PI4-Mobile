@@ -85,7 +85,7 @@ void main() {
       Future<void> settle() =>
           tester.pumpAndSettle(const Duration(milliseconds: 150));
       Future<void> tab(String label) async {
-        await tester.tap(find.widgetWithText(NavigationDestination, label));
+        await tester.tap(find.byTooltip(label));
         await settle();
       }
 

@@ -1,7 +1,7 @@
 name: mobile_colaborador
 description: Aplicações de Colaborador e Clínica — Laboratório Catarina Domingos.
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.2.1+5
 environment:
   sdk: ^3.13.4
 dependencies:
