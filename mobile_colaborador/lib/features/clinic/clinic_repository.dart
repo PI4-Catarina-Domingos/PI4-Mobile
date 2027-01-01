@@ -409,7 +409,11 @@ class ClinicReportMonthly {
   final int totalOrders, totalWorks;
 
   factory ClinicReportMonthly.parse(Map<String, dynamic> row, String clinicId) {
-    final month = DateTime.tryParse(row['month'] as String);
+    // Django groups by calendar month. Older responses used a full timestamp.
+    final value = row['month'] as String;
+    final month = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(value)
+        ? DateTime.parse('$value-01')
+        : DateTime.tryParse(value);
     final parsed = ClinicReportMonthly(
       clinicId: row['clinicId'] as String,
       month: month ?? (throw const FormatException()),

@@ -725,7 +725,7 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
         for (final row in data.monthly)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(localizations.formatMediumDate(row.month)),
+            title: Text(localizations.formatMonthYear(row.month)),
             subtitle: Text(
               '${row.totalOrders} ${row.totalOrders == 1 ? 'encomenda' : 'encomendas'}',
             ),
@@ -943,12 +943,20 @@ class _ClinicWorkspaceState extends State<_ClinicWorkspace> {
             : NavigationBar(
                 selectedIndex: tab.index,
                 onDestinationSelected: (i) => _select(_Tab.values[i]),
-                labelBehavior: MediaQuery.sizeOf(context).width < 420
-                    ? NavigationDestinationLabelBehavior.onlyShowSelected
+                // Six destinations share the bar. Keep the full title in the
+                // app bar and tooltip when the longest label cannot fit.
+                labelBehavior:
+                    MediaQuery.sizeOf(context).width / _Tab.values.length <
+                        MediaQuery.textScalerOf(context).scale(11) * 7
+                    ? NavigationDestinationLabelBehavior.alwaysHide
                     : NavigationDestinationLabelBehavior.alwaysShow,
                 destinations: [
                   for (final t in _Tab.values)
-                    NavigationDestination(icon: Icon(t.icon), label: t.label),
+                    NavigationDestination(
+                      icon: Icon(t.icon),
+                      label: t.label,
+                      tooltip: t.label,
+                    ),
                 ],
               ),
       ),
